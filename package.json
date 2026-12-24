@@ -1,0 +1,27 @@
+{
+  "name": "local-ocr",
+  "version": "1.0.0",
+  "description": "Fully local Bangla + English + Arabic OCR in the browser (images and PDFs)",
+  "scripts": {
+    "test": "node --test tests/text-utils.test.mjs",
+    "check": "node --check js/app.js && node --check js/text-utils.js && node --check js/wordlist.js && node --check sw.js",
+    "test:ocr": "node tests/ocr-accuracy.mjs"
+  },
+  "keywords": [
+    "ocr",
+    "bangla",
+    "bengali",
+    "arabic",
+    "pdf",
+    "tesseract",
+    "pwa"
+  ],
+  "author": "Md Asadullah Al Munib",
+  "license": "MIT",
+  "type": "module",
+  "devDependencies": {
+    "@napi-rs/canvas": "^0.1.65",
+    "pdfjs-dist": "^4.2.67",
+    "tesseract.js": "^5.1.1"
+  }
+}
