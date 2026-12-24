@@ -24,6 +24,8 @@ export async function runOcrStrategy(gray, width, height, options, ocrFn, hooks 
   let attempts = 0;
   let best = null;
   let bestSource = null; // { gray, width, height } the best attempt came from
+  let bestPrepared = null; // preprocessed image the best boxes belong to
+  let bestTurns = 0; // quarter turns applied to the source for the best attempt
 
   const attempt = async (srcGray, srcW, srcH, prepOptions) => {
     hooks.beforeAttempt?.(attempts);
@@ -32,13 +34,29 @@ export async function runOcrStrategy(gray, width, height, options, ocrFn, hooks 
     const res = await ocrFn(prepared);
     return { res, prepared };
   };
-  const consider = (res, src) => {
+  const consider = (res, src, turns = 0, prepared = null) => {
     if (!best || res.score.confidentChars > best.score.confidentChars) {
       best = res;
       bestSource = src;
+      bestTurns = turns;
+      bestPrepared = prepared;
     }
   };
-  const finish = () => ({ ...best, attempts });
+  // `overlay` describes how the winning word boxes map back to a display
+  // image: rotate the source by `turns` quarter turns and the deskew
+  // `skew` angle, and boxes sit `border` px inside that image (see
+  // js/overlay.js). width/height are the rotated source size.
+  const finish = () => ({
+    ...best,
+    attempts,
+    overlay: bestSource && bestPrepared ? {
+      turns: bestTurns,
+      skew: bestPrepared.meta?.skew ?? 0,
+      width: bestSource.width,
+      height: bestSource.height,
+      border: Math.max(0, Math.round((bestPrepared.width - bestSource.width) / 2)),
+    } : null,
+  });
 
   const primary = { clean, threshold };
   const first = preprocessGray(gray, width, height, primary);
@@ -47,6 +65,8 @@ export async function runOcrStrategy(gray, width, height, options, ocrFn, hooks 
   if (!clean) {
     attempts++;
     best = await ocrFn(first);
+    bestSource = { gray, width, height };
+    bestPrepared = first;
     return finish();
   }
 
@@ -56,22 +76,23 @@ export async function runOcrStrategy(gray, width, height, options, ocrFn, hooks 
     // first and counter-clockwise only if that reads as garbage.
     for (const turns of [1, 3]) {
       const rot = rotateQuarter(gray, width, height, turns);
-      const { res } = await attempt(rot.gray, rot.width, rot.height, primary);
-      consider(res, rot);
+      const { res, prepared } = await attempt(rot.gray, rot.width, rot.height, primary);
+      consider(res, rot, turns, prepared);
       if (classifyScore(best.score) !== 'garbage') break;
     }
   } else {
     attempts++;
     best = await ocrFn(first);
     bestSource = { gray, width, height };
+    bestPrepared = first;
 
     if (classifyScore(best.score) === 'garbage') {
       // Lines look horizontal but nothing read: probably upside down.
       // Half turn first, then quarter turns as a last resort.
       for (const turns of [2, 1, 3]) {
         const rot = rotateQuarter(gray, width, height, turns);
-        const { res } = await attempt(rot.gray, rot.width, rot.height, primary);
-        consider(res, rot);
+        const { res, prepared } = await attempt(rot.gray, rot.width, rot.height, primary);
+        consider(res, rot, turns, prepared);
         if (classifyScore(best.score) !== 'garbage') break;
       }
     }
@@ -82,9 +103,9 @@ export async function runOcrStrategy(gray, width, height, options, ocrFn, hooks 
     // grayscale (measured to rescue faint/shadowed weak reads), plain
     // grayscale when the user forced a threshold that read poorly.
     const altThreshold = threshold === 'none' ? 'adaptive' : 'none';
-    const { res } = await attempt(bestSource.gray, bestSource.width, bestSource.height,
+    const { res, prepared } = await attempt(bestSource.gray, bestSource.width, bestSource.height,
       { clean, threshold: altThreshold });
-    consider(res, bestSource);
+    consider(res, bestSource, bestTurns, prepared);
   }
 
   return finish();

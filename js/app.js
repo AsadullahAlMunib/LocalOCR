@@ -6,6 +6,7 @@ import { WORDLIST } from './wordlist.js';
 import { STRINGS, UI_LANGUAGES, DEFAULT_UI_LANGUAGE } from './i18n.js';
 import { rgbaToGray, grayToRgba, planScale, scoreOcrWords } from './preprocess.js';
 import { runOcrStrategy } from './ocr-strategy.js';
+import { toOverlayBoxes, overlayFontSize } from './overlay.js';
 
 const PDFJS_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/build/pdf.min.mjs';
 const PDFJS_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/build/pdf.worker.min.mjs';
@@ -26,6 +27,10 @@ const els = {
   unknownWrap: $('unknown-wrap'), unknownList: $('unknown-list'),
   fixDialog: $('fix-dialog'), fixInput: $('fix-input'), fixContext: $('fix-context'),
   uiLangSelect: $('ui-lang-select'), offlineNote: $('offline-note'),
+  overlayView: $('overlay-view'), overlayList: $('overlay-list'),
+  textView: $('text-view'),
+  viewOverlayBtn: $('view-overlay-btn'), viewTextBtn: $('view-text-btn'),
+  toast: $('toast'),
 };
 
 let queue = [];           // [{id, file, kind:'image'|'pdf', url}]
@@ -38,6 +43,9 @@ let pdfjsLib = null;
 let collectedWords = [];  // tesseract words with confidence, for review
 let progressCallback = null; // current recognize() progress sink
 let fixTarget = null;
+let resultSections = [];  // sections of the last run, incl. overlay data
+let resultView = 'overlay'; // 'overlay' | 'text'
+let overlayUrls = [];     // object URLs to revoke when results are replaced
 
 const personalDict = new Set((() => {
   try { return JSON.parse(localStorage.getItem(PERSONAL_KEY) ?? '[]'); }
@@ -81,6 +89,7 @@ function applyLanguage(next) {
   // Re-render dynamic bits so they follow the new language too. The OCR
   // result text and its content-based direction are left untouched.
   renderQueue();
+  renderOverlay();
   updateStats();
   if (!running) { setStatus(''); els.progressText.textContent = ''; }
 }
@@ -293,7 +302,48 @@ async function ocrGray(gray, width, height, onProgress) {
       },
     });
   collectedWords.push(...res.words);
-  return res.text;
+  return { text: res.text, words: res.words, overlay: res.overlay };
+}
+
+/**
+ * Render a colour display copy of the source, transformed exactly like
+ * the OCR pipeline transformed it (quarter/half turn + deskew angle), so
+ * word boxes map onto it by simple border subtraction (js/overlay.js).
+ * Capped at 1600px on the long side: plenty for a phone screen, and the
+ * JPEG blob is far lighter than keeping the full-size canvas around.
+ */
+async function makeDisplayUrl(source, srcW, srcH, overlay) {
+  const turns = overlay?.turns ?? 0;
+  const skew = overlay?.skew ?? 0;
+  const swap = turns % 2 === 1;
+  const rotW = swap ? srcH : srcW;
+  const rotH = swap ? srcW : srcH;
+  const scale = Math.min(1, 1600 / Math.max(rotW, rotH));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(rotW * scale));
+  canvas.height = Math.max(1, Math.round(rotH * scale));
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate(((turns * 90 + skew) * Math.PI) / 180);
+  ctx.scale(scale, scale);
+  ctx.drawImage(source, -srcW / 2, -srcH / 2, srcW, srcH);
+  const blob = await new Promise((resolve) =>
+    canvas.toBlob(resolve, 'image/jpeg', 0.88));
+  canvas.width = canvas.height = 0; // free memory
+  return blob ? URL.createObjectURL(blob) : null;
+}
+
+/** Build the overlay payload for one OCR'd image/page, or null. */
+async function buildOverlay(source, srcW, srcH, ocr) {
+  if (!ocr?.overlay || !ocr.words?.length) return null;
+  const boxes = toOverlayBoxes(ocr.words, ocr.overlay);
+  if (!boxes.length) return null;
+  const url = await makeDisplayUrl(source, srcW, srcH, ocr.overlay);
+  if (!url) return null;
+  overlayUrls.push(url);
+  return { url, boxes };
 }
 
 async function ocrImageFile(file, onProgress) {
@@ -301,9 +351,23 @@ async function ocrImageFile(file, onProgress) {
   const threshold = els.optThreshold.checked;
   if (!clean && !threshold) {
     // User asked for the image exactly as-is: no preprocessing at all.
+    // Boxes are in natural image coordinates; decode once for the size.
     const res = await recognizeBlob(file, onProgress);
     collectedWords.push(...res.words);
-    return res.text;
+    let overlay = null;
+    try {
+      const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' })
+        .catch(() => createImageBitmap(file));
+      const boxes = toOverlayBoxes(res.words,
+        { width: bmp.width, height: bmp.height, border: 0 });
+      bmp.close?.();
+      if (boxes.length) {
+        const url = URL.createObjectURL(file);
+        overlayUrls.push(url);
+        overlay = { url, boxes };
+      }
+    } catch { /* overlay is a bonus; text result still stands */ }
+    return { text: res.text, overlay };
   }
   let bitmap;
   try {
@@ -315,7 +379,10 @@ async function ocrImageFile(file, onProgress) {
   }
   try {
     const { gray, width, height } = sourceToGray(bitmap, bitmap.width, bitmap.height);
-    return await ocrGray(gray, width, height, onProgress);
+    const ocr = await ocrGray(gray, width, height, onProgress);
+    const overlay = await buildOverlay(bitmap, bitmap.width, bitmap.height, ocr)
+      .catch(() => null);
+    return { text: ocr.text, overlay };
   } finally {
     bitmap.close?.();
   }
@@ -348,8 +415,12 @@ async function ocrPdfPage(page, onProgress) {
   await page.render({ canvasContext: ctx, viewport }).promise;
 
   const { gray, width, height } = canvasToGray(canvas);
-  canvas.width = canvas.height = 0; // free memory before OCR
-  return ocrGray(gray, width, height, onProgress);
+  const ocr = await ocrGray(gray, width, height, onProgress);
+  // Display copy from the still-live colour render, then free it.
+  const overlay = await buildOverlay(canvas, canvas.width, canvas.height, ocr)
+    .catch(() => null);
+  canvas.width = canvas.height = 0;
+  return { text: ocr.text, overlay };
 }
 
 /**
@@ -386,6 +457,7 @@ async function processPdf(file, report) {
       const label = t('pageLabel', { name: file.name, page: pageNo, total: pdf.numPages });
       let text = '';
       let source = 'ocr';
+      let overlay = null; // text-layer pages have no image to overlay on
 
       if (mode !== 'ocr') {
         const content = await page.getTextContent();
@@ -408,8 +480,10 @@ async function processPdf(file, report) {
       }
 
       if (!text && mode !== 'text') {
-        text = await ocrPdfPage(page, (p) =>
+        const pageOcr = await ocrPdfPage(page, (p) =>
           report((i + p) / pages.length, t('pdfOcrProgress', { label, pct: Math.round(p * 100) })));
+        text = pageOcr.text;
+        overlay = pageOcr.overlay;
         source = 'ocr';
         ocrPages++;
       }
@@ -422,6 +496,7 @@ async function processPdf(file, report) {
         title: pdf.numPages > 1 ? t('pageTitle', { page: pageNo }) : null,
         text: text || t('noTextFound'),
         source,
+        overlay,
       });
       page.cleanup();
     }
@@ -444,6 +519,7 @@ els.btnStart.addEventListener('click', async () => {
   running = true;
   cancelled = false;
   collectedWords = [];
+  revokeOverlayUrls();
   els.btnStart.disabled = true;
   els.btnCancel.hidden = false;
   setStatus('');
@@ -460,11 +536,12 @@ els.btnStart.addEventListener('click', async () => {
       try {
         if (item.kind === 'image') {
           setProgress(fileFrac(0), t('imageOcr', { name: item.file.name }));
-          const text = await ocrImageFile(item.file, (p) =>
+          const imgOcr = await ocrImageFile(item.file, (p) =>
             setProgress(fileFrac(p), t('imageOcrProgress', { name: item.file.name, pct: Math.round(p * 100) })));
           outSections.push({
             title: queue.length > 1 ? item.file.name : null,
-            text: text || t('noTextFoundImage'),
+            text: imgOcr.text || t('noTextFoundImage'),
+            overlay: imgOcr.overlay,
           });
         } else {
           const res = await processPdf(item.file, (inner, label) => setProgress(fileFrac(inner), label));
@@ -510,7 +587,153 @@ els.btnStart.addEventListener('click', async () => {
 
 /* ---------------- result + review ---------------- */
 
+function revokeOverlayUrls() {
+  for (const url of overlayUrls) URL.revokeObjectURL(url);
+  overlayUrls = [];
+}
+
+let toastTimer = null;
+function showToast(message) {
+  els.toast.textContent = message;
+  els.toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { els.toast.hidden = true; }, 2200);
+}
+
+async function copyText(text, toastMessage) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.append(ta);
+    ta.select();
+    document.execCommand?.('copy');
+    ta.remove();
+  }
+  if (toastMessage) showToast(toastMessage);
+}
+
+/* Lens-style overlay: one card per image / OCR'd PDF page, words tappable.
+   Chips are percentage-positioned (js/overlay.js); font size follows the
+   rendered box height via ResizeObserver so zoom stays readable. */
+const stageObservers = new WeakMap();
+function fitOverlayFonts(stage) {
+  const h = stage.clientHeight;
+  if (!h) return;
+  for (const chipEl of stage.querySelectorAll('.overlay-word')) {
+    chipEl.style.fontSize =
+      `${overlayFontSize((Number(chipEl.dataset.h) / 100) * h)}px`;
+  }
+}
+
+function renderOverlay() {
+  els.overlayList.innerHTML = '';
+  const withOverlay = resultSections.filter((s) => s.overlay?.boxes?.length);
+  for (const section of withOverlay) {
+    const card = document.createElement('div');
+    card.className = 'overlay-card';
+    if (section.title) {
+      const title = document.createElement('p');
+      title.className = 'overlay-title';
+      title.textContent = section.title;
+      card.append(title);
+    }
+    const frame = document.createElement('div');
+    frame.className = 'overlay-frame';
+    const stage = document.createElement('div');
+    stage.className = 'overlay-stage';
+    stage.dir = 'ltr'; // image coordinates are physical, never mirrored
+    const img = document.createElement('img');
+    img.src = section.overlay.url;
+    img.alt = section.title ?? '';
+    img.draggable = false;
+    stage.append(img);
+    for (const box of section.overlay.boxes) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `overlay-word${box.low ? ' low' : ''}`;
+      b.textContent = box.text;
+      b.dataset.h = box.height;
+      b.style.left = `${box.left}%`;
+      b.style.top = `${box.top}%`;
+      b.style.width = `${box.width}%`;
+      b.style.height = `${box.height}%`;
+      b.setAttribute('aria-label', box.text);
+      b.addEventListener('click', async () => {
+        for (const el of els.overlayList.querySelectorAll('.overlay-word.selected')) {
+          el.classList.remove('selected');
+        }
+        b.classList.add('selected');
+        await copyText(box.text, t('wordCopied', { word: box.text }));
+      });
+      stage.append(b);
+    }
+    frame.append(stage);
+
+    // Zoom: widen the stage inside its scrollable frame (100%..300%).
+    let zoom = 1;
+    const tools = document.createElement('div');
+    tools.className = 'overlay-tools';
+    const zoomOut = document.createElement('button');
+    zoomOut.type = 'button'; zoomOut.className = 'zoom-btn';
+    zoomOut.textContent = '−'; zoomOut.disabled = true;
+    zoomOut.setAttribute('aria-label', t('zoomOut'));
+    const zoomIn = document.createElement('button');
+    zoomIn.type = 'button'; zoomIn.className = 'zoom-btn';
+    zoomIn.textContent = '+';
+    zoomIn.setAttribute('aria-label', t('zoomIn'));
+    const spacer = document.createElement('span');
+    spacer.className = 'spacer';
+    const setZoom = (next) => {
+      zoom = Math.max(1, Math.min(3, next));
+      stage.style.width = `${zoom * 100}%`;
+      zoomOut.disabled = zoom <= 1;
+      zoomIn.disabled = zoom >= 3;
+      requestAnimationFrame(() => fitOverlayFonts(stage));
+    };
+    zoomIn.addEventListener('click', () => setZoom(zoom + 0.5));
+    zoomOut.addEventListener('click', () => setZoom(zoom - 0.5));
+    tools.append(spacer, zoomOut, zoomIn);
+
+    card.append(frame, tools);
+    els.overlayList.append(card);
+
+    if ('ResizeObserver' in window) {
+      const ro = new ResizeObserver(() => fitOverlayFonts(stage));
+      ro.observe(stage);
+      stageObservers.set(stage, ro);
+    }
+    img.addEventListener('load', () => fitOverlayFonts(stage));
+  }
+  // No overlay anywhere (e.g. text-layer PDF only): text view is the result.
+  const hasOverlay = withOverlay.length > 0;
+  els.viewOverlayBtn.disabled = !hasOverlay;
+  setResultView(hasOverlay ? resultView : 'text');
+}
+
+function setResultView(view) {
+  resultView = view;
+  const overlayActive = view === 'overlay';
+  els.overlayView.hidden = !overlayActive;
+  els.textView.hidden = overlayActive;
+  els.viewOverlayBtn.classList.toggle('active', overlayActive);
+  els.viewTextBtn.classList.toggle('active', !overlayActive);
+  els.viewOverlayBtn.setAttribute('aria-selected', String(overlayActive));
+  els.viewTextBtn.setAttribute('aria-selected', String(!overlayActive));
+  if (overlayActive) {
+    requestAnimationFrame(() => {
+      for (const stage of els.overlayList.querySelectorAll('.overlay-stage')) {
+        fitOverlayFonts(stage);
+      }
+    });
+  }
+}
+els.viewOverlayBtn.addEventListener('click', () => setResultView('overlay'));
+els.viewTextBtn.addEventListener('click', () => setResultView('text'));
+
 function showResult(sections) {
+  resultSections = sections;
   const text = sections
     .map((s) => (s.title ? `===== ${s.title} =====\n\n${s.text}` : s.text))
     .join('\n\n')
@@ -521,6 +744,8 @@ function showResult(sections) {
   const other = (text.match(/[\u0980-\u09FFA-Za-z]/g) ?? []).length;
   els.result.dir = arabic > other ? 'rtl' : 'auto';
   els.resultCard.hidden = false;
+  resultView = 'overlay'; // Lens view first when boxes exist
+  renderOverlay();
   updateStats();
   renderReview();
   els.resultCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -608,14 +833,8 @@ $('fix-add-dict').addEventListener('click', () => {
 
 /* copy + download */
 $('btn-copy').addEventListener('click', async () => {
-  try {
-    await navigator.clipboard.writeText(els.result.value);
-    setStatus(t('copied'), 'ok');
-  } catch {
-    els.result.select();
-    document.execCommand?.('copy');
-    setStatus(t('copiedFallback'), 'ok');
-  }
+  await copyText(els.result.value, t('copied'));
+  setStatus(t('copied'), 'ok');
 });
 
 function download(filename, content, type) {
@@ -635,6 +854,9 @@ $('btn-download-md').addEventListener('click', () => {
 $('btn-clear').addEventListener('click', () => {
   els.result.value = '';
   collectedWords = [];
+  resultSections = [];
+  revokeOverlayUrls();
+  renderOverlay();
   updateStats();
   renderReview();
 });

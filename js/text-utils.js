@@ -406,7 +406,13 @@ export function wordsFromBlocks(blocks) {
     for (const para of block.paragraphs ?? []) {
       for (const line of para.lines ?? []) {
         for (const w of line.words ?? []) {
-          words.push({ text: w.text, confidence: w.confidence });
+          words.push({
+            text: w.text,
+            confidence: w.confidence,
+            // Pixel box in the prepared image; the overlay view maps it
+            // onto the displayed image (see js/overlay.js).
+            bbox: w.bbox ? { x0: w.bbox.x0, y0: w.bbox.y0, x1: w.bbox.x1, y1: w.bbox.y1 } : null,
+          });
         }
       }
     }
