@@ -179,6 +179,36 @@ select, input[type="text"] {
    The stage keeps the image's aspect ratio; word chips are positioned by
    percentage (see js/overlay.js), so they track the image at any size.
    Zoom widens the stage inside a scrollable frame. */
+/* Selection mode pills: word / line / paragraph */
+.select-toggle {
+  display: flex; gap: 4px; padding: 4px;
+  background: var(--accent-soft); border-radius: 999px;
+  margin-bottom: 14px;
+}
+.select-btn {
+  flex: 1; border: none; background: transparent; color: var(--muted);
+  font: inherit; font-weight: 700; min-height: 44px; padding: 0 6px;
+  border-radius: 999px; cursor: pointer; white-space: nowrap;
+}
+.select-btn.active { background: var(--surface); color: var(--text); }
+
+/* Selection bar: preview + copy, sticks to the bottom of the screen
+   while the result card scrolls so Copy stays reachable on a phone. */
+.selection-bar {
+  position: sticky; bottom: 10px; z-index: 5;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 10px 12px; margin-top: 12px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .18);
+}
+.selection-bar[hidden] { display: none; }
+.selection-preview {
+  flex: 1 1 100%; margin: 0; min-width: 0;
+  max-height: 6.5em; overflow-y: auto; white-space: pre-wrap;
+  line-height: 1.6; unicode-bidi: plaintext; text-align: start;
+}
+.selection-bar .btn { flex: 1; min-height: 46px; }
+
 .overlay-card { margin-bottom: 22px; }
 .overlay-title {
   font-weight: 700; margin: 0 0 8px;
