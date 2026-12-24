@@ -1,103 +1,170 @@
-# LocalOCR — Bangla + English + Arabic OCR
+# LocalOCR
+
+**Bangla, English and Arabic OCR that runs entirely in your browser — no server, no uploads, no account.**
+
+[![Tests](https://github.com/AsadullahAlMunib/LocalOCR/actions/workflows/test.yml/badge.svg)](https://github.com/AsadullahAlMunib/LocalOCR/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Live demo](https://img.shields.io/badge/Live%20demo-Open%20LocalOCR-brightgreen)](https://asadullahalmunib.github.io/LocalOCR/)
 
 **English** | [বাংলা](README_BN.md) | [العربية](README_AR.md)
 
-A fully local, in-browser OCR tool for **Bangla, English and Arabic**. It extracts
-neatly formatted text from book/notebook photos, screenshots, multiple images, and
-both kinds of PDF (text-based and scanned/image-based, including mixed PDFs) —
-right in your phone's browser. **Images and PDFs never leave the device**: no
-server, no account, no card. After the first download of the language files it
-also works offline (PWA).
+LocalOCR extracts neatly formatted text from book and notebook photos,
+screenshots, multiple images, and both kinds of PDF — text-based and
+scanned/image-based, including mixed PDFs — right in your phone's browser.
+Your images and PDFs **never leave the device**. After the language files are
+downloaded once, it also works offline as an installable PWA.
 
-**Live demo:** https://asadullahalmunib.github.io/LocalOCR/
+**▶ Live demo: https://asadullahalmunib.github.io/LocalOCR/**
 
 ## Features
 
-- 📷 Images: upload, camera capture, paste, drag-and-drop, multiple images at once
-- 📄 PDFs: each page is checked for a text layer first — if present, the text is
-  extracted **exactly**; if missing or garbled (legacy Bijoy-font Bangla, Arabic
-  presentation forms), the page is rendered and OCR'd. Mixed PDFs are handled
-  page by page. Page ranges supported (e.g. `1-5, 8`).
-- 🖥️ Interface language: English (default), Bangla or Arabic, switchable
-  from the dropdown at the top (Arabic interface is right-to-left). This is
-  separate from the OCR text language below; the choice is remembered.
-- 🌐 Languages: Bangla+English (default), Bangla only, English only, Arabic only,
-  Arabic+English, Arabic+Bangla, or all three. Fewer languages = faster and more
-  accurate.
-- ✨ Formatted output: wrapped lines joined, paragraphs/headings/lists preserved,
-  Bangla danda (।) and Arabic punctuation (، ؟) spacing fixed. Arabic is shown
-  correctly right-to-left (RTL).
-- 🔍 Review step: low-confidence OCR words and words missing from the dictionary
-  are flagged; tap to fix them or add them to your personal dictionary (stored
-  on the device only).
-- 📋 Editable result with copy and download (.txt / .md).
-- 🖼️ Image cleanup (grayscale + contrast, small images upscaled); optional
-  black-and-white threshold.
+- **Images** — upload, camera capture, paste, drag-and-drop, and multiple
+  images at once.
+- **Smart PDF handling** — each page is checked for a text layer first. If one
+  exists, the text is extracted **exactly**; if it is missing or garbled
+  (legacy Bijoy-font Bangla, Arabic presentation forms), the page is rendered
+  and OCR'd instead. Mixed PDFs are handled page by page, and page ranges are
+  supported (e.g. `1-5, 8`). You can also force text-only or OCR-only mode.
+- **Trilingual OCR** — Bangla, English and Arabic in any combination
+  (see [Languages](#languages)).
+- **Trilingual interface** — English (default), Bangla or Arabic, switchable
+  from the dropdown at the top and remembered on the device. The Arabic
+  interface is fully right-to-left. Interface language is independent of the
+  OCR text language.
+- **Formatted output** — wrapped lines are joined, paragraphs, headings and
+  lists are preserved, and Bangla danda (।) and Arabic punctuation (، ؟)
+  spacing is fixed. Arabic results are shown correctly right-to-left.
+- **Built-in review step** — low-confidence OCR words and words missing from
+  the dictionary are flagged; tap any flagged word to fix it or add it to
+  your personal dictionary, which is stored on the device only.
+- **Editable result** — copy to the clipboard or download as `.txt` / `.md`.
+- **Image cleanup** — grayscale with contrast stretch, small images upscaled;
+  optional black-and-white (Otsu) threshold.
+- **Offline PWA** — installable to the home screen; after the first download
+  of the engine and language files, everything runs from cache.
+- **No build step** — plain HTML, CSS and JavaScript. Clone it, serve it,
+  or publish it straight from a branch.
 
-## Honest limits
+## How it works
 
-- **Text-based PDFs are extracted exactly** (direct text, no OCR).
-- OCR from images/scans is **never 100% error-free** — that is why the review
-  step exists. On clean printed samples our tests measured 96–100% character
-  accuracy (table below).
-- **Arabic harakat/tashkeel** (diacritics) are often missed or misread by
-  Tesseract — for fully vocalized Quranic text, always verify against the
-  original.
-- Handwriting, blurry/tilted photos and very small fonts give poor results.
-- The first OCR run downloads language files (Bangla ≈1.4 MB, English ≈3 MB,
-  Arabic ≈1.7 MB, plus the engine); afterwards it runs offline from cache.
-- Long scanned PDFs can be slow on a phone — process them in page ranges.
+1. **Add files** — photos, screenshots or PDFs, by picker, camera, paste or
+   drag-and-drop.
+2. **Pick the text language** — choose only the language(s) actually in the
+   document; fewer languages means faster, more accurate OCR.
+3. **Extract** — images are cleaned up and read by
+   [Tesseract.js](https://github.com/naptha/tesseract.js) in a Web Worker.
+   PDF pages with a usable text layer are extracted exactly with
+   [pdf.js](https://mozilla.github.io/pdf.js/); other pages are rendered at
+   roughly 300 DPI and OCR'd.
+4. **Review and export** — fix flagged words in place, then copy or download
+   the result as plain text or Markdown.
+
+Everything runs client-side. The only network requests the app ever makes are
+for its own static files and the pinned CDN libraries/language data on first
+use (see [Privacy](#privacy)).
+
+## Languages
+
+| | Options |
+|---|---|
+| **OCR text language** | Bangla + English (default) · Bangla · English · Arabic · Arabic + English · Arabic + Bangla · Bangla + English + Arabic |
+| **Interface language** | English (default) · বাংলা · العربية (RTL) |
 
 ## Measured accuracy
 
-Character accuracy from real OCR runs on our own synthetic printed samples:
+Character accuracy from real OCR runs on our own synthetic printed samples.
+These numbers describe those samples only — real photos vary with lighting,
+angle and print quality, which is why the review step exists.
 
-| Sample | Language | Accuracy |
+| Sample | OCR language | Character accuracy |
 |---|---|---|
-| Bangla image | Bangla | 99.59% |
-| Bangla image | Bangla+English | 97.95% |
+| Bangla image | Bangla | 98.77% |
 | English image | English | 100% |
-| Mixed Bangla+English image | Bangla+English | 100% |
-| Arabic image (no diacritics) | Arabic | 96.88% |
-| Arabic image (full harakat) | Arabic | 85.48% (95.89% ignoring diacritics) |
-| Arabic+English image | Arabic+English | 100% |
+| Mixed Bangla + English image | Bangla + English | 100% |
+| Arabic image (no diacritics) | Arabic | 95.31% |
+| Arabic image (full harakat) | Arabic | 88.71% (97.26% ignoring diacritics) |
+| Arabic + English image | Arabic + English | 100% |
 | Photo-like Bangla (tilted, noise, low contrast) | Bangla | 98.77% |
-| Text PDF (Bangla+English, 2 pages) | — | 100% (exact) |
-| Arabic text PDF | — | 100% (exact) |
-| Scanned PDF | Bangla+English | 100% |
-| Mixed PDF (page 1 text, page 2 scanned Arabic) | Arabic | 98.58% |
+| Text PDF (Bangla + English, 2 pages) | — (exact extraction) | 100% |
+| Arabic text PDF | — (exact extraction) | 100% |
+| Scanned PDF | Bangla + English | 100% |
+| Mixed PDF (page 1 text, page 2 scanned Arabic) | Arabic | 97.73% |
+| Hard photo-like Bangla (rotated, shadow, blur, JPEG) | Bangla | 99.48% |
+| Hard photo-like English (rotated, shadow) | English | 100% |
+| Hard photo-like Arabic (rotated, shadow) | Arabic | 99.55% |
+| Sideways Bangla page (90°) | Bangla | 99.21% |
+| Upside-down English page (180°) | English | 100% |
+| Two-column page | Bangla + English | 100% |
+| Dark-mode screenshot | English | 100% |
+| Hard scanned PDF (rotated, shadow) | Bangla | 99.48% |
+| Multi-page mixed PDF (4 pages) | Bangla + English + Arabic | 98.37% |
 
-The black-and-white threshold made the photo-like sample worse (97.56%), so it
-is off by default.
+Version 1.2.0 added a harder photo-like sample set (17 samples: rotation, shadows, blur, JPEG artifacts, small fonts, two columns, dark screenshots, sideways/upside-down pages, hard PDFs). Mean character accuracy on that set rose from 57.60% (1.1.0 pipeline) to **99.09%**; the clean set mean is 98.12%. Fully vocalized Arabic remains the weakest case.
 
-## Publish on GitHub Pages
+The black-and-white threshold made the photo-like sample worse (97.56%), so
+it is off by default.
 
-This tool has no build step, so it can be published straight from the branch:
+## Honest limits
 
-1. Upload all files of this repo to GitHub.
+- **Text-based PDFs are extracted exactly** — direct text, no OCR involved.
+- OCR from images and scans is **never 100% error-free**. On clean printed
+  samples we measured 96–100% character accuracy (table above); expect less
+  from difficult photos, and always use the review step.
+- **Arabic harakat/tashkeel** (diacritics) are often missed or misread by
+  Tesseract. For fully vocalized Quranic text, always verify against the
+  original.
+- Handwriting, blurry or tilted photos, and very small fonts give poor
+  results.
+- The first OCR run downloads the engine and language files (Bangla ≈ 1.4 MB,
+  English ≈ 3 MB, Arabic ≈ 1.7 MB); afterwards it runs offline from cache.
+- Long scanned PDFs can be slow on a phone — process them in page ranges.
+
+## Privacy
+
+- Images, PDFs and extracted text are processed **entirely on your device**
+  and are never uploaded anywhere. There is no server, no account, no
+  analytics and no tracking.
+- The only data stored is on the device itself: your interface-language
+  choice and personal dictionary (in `localStorage`), plus cached app files
+  and language data for offline use.
+- On first use the browser downloads the app's static files and the pinned
+  Tesseract.js / pdf.js libraries and language data from a CDN. Those
+  requests carry no document content.
+
+## Usage
+
+Open the [live demo](https://asadullahalmunib.github.io/LocalOCR/) on your
+phone or computer — nothing to install. To use it like an app, open it once,
+then choose **"Add to Home screen"** (or **Install app**) from the browser
+menu; after the first OCR run it works offline.
+
+## Publish your own copy on GitHub Pages
+
+LocalOCR has no build step, so it can be published straight from a branch:
+
+1. Fork or upload this repository to GitHub.
 2. Go to **Settings → Pages**.
 3. Under **Build and deployment**, choose **Source: Deploy from a branch**,
    branch `main`, folder `/ (root)`, and save.
-4. Your link will be `https://<your-username>.github.io/<repo-name>/`
-5. Open the link on your phone and use the browser menu's
-   **"Add to Home screen"** to use it like an app.
+4. Your copy will be live at `https://<your-username>.github.io/<repo-name>/`.
 
 ## Development
 
 No build step — any static server works:
 
 ```bash
-python3 -m http.server 8000   # then http://localhost:8000
+python3 -m http.server 8000   # then open http://localhost:8000
 npm test                      # unit tests (node --test)
+npm run check                 # syntax check for all JS entry points
 ```
 
-OCR accuracy tests (in Node, with the same libraries as the browser):
+OCR accuracy tests run in Node with the same libraries the browser uses:
 
 ```bash
 npm install
 pip install --target .pylibs reportlab
 python3 tests/make-samples.py
-# language files (exactly the ones the browser downloads from the CDN):
+# Language files — exactly the ones the browser downloads from the CDN:
 mkdir -p tests/tessdata
 for l in ben eng ara; do
   curl -L -o tests/tessdata/$l.traineddata.gz \
@@ -106,15 +173,27 @@ done
 npm run test:ocr
 ```
 
-Every push and pull request also runs the syntax check and unit tests
-automatically via GitHub Actions (`.github/workflows/test.yml`).
+Every push and pull request runs the syntax check and unit tests via GitHub
+Actions (`.github/workflows/test.yml`).
 
-## Tech
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code is
+organized, and [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull
+request. Release history is in [CHANGELOG.md](CHANGELOG.md).
 
-[Tesseract.js](https://github.com/naptha/tesseract.js) 5.1.1 (OCR, from CDN,
-cached) · [pdf.js](https://mozilla.github.io/pdf.js/) 4.2.67 (PDF, from CDN) ·
-vanilla HTML/CSS/JS · PWA (manifest + service worker).
+## Tech stack
+
+| Piece | Role |
+|---|---|
+| [Tesseract.js](https://github.com/naptha/tesseract.js) 5.1.1 | OCR engine (Web Worker + WebAssembly), loaded from CDN and cached |
+| [pdf.js](https://mozilla.github.io/pdf.js/) 4.2.67 | PDF parsing, text-layer extraction and page rendering, loaded from CDN |
+| Vanilla HTML / CSS / JavaScript (ES modules) | The app itself — no framework, no bundler |
+| PWA (web app manifest + service worker) | Installable, offline after first use |
+
+## Contributing
+
+Bug reports, feature requests and pull requests are welcome — see
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+[MIT](LICENSE) © Md Asadullah Al Munib

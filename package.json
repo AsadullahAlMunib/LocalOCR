@@ -1,10 +1,15 @@
 {
   "name": "local-ocr",
-  "version": "1.1.0",
-  "description": "Fully local Bangla + English + Arabic OCR in the browser (images and PDFs)",
+  "version": "1.2.0",
+  "description": "Fully local Bangla, English and Arabic OCR in the browser — extract formatted text from images and PDFs (text-based and scanned) with no server and no uploads",
+  "homepage": "https://asadullahalmunib.github.io/LocalOCR/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AsadullahAlMunib/LocalOCR.git"
+  },
   "scripts": {
     "test": "node --test tests/text-utils.test.mjs",
-    "check": "node --check js/app.js && node --check js/i18n.js && node --check js/text-utils.js && node --check js/wordlist.js && node --check sw.js",
+    "check": "node --check js/app.js && node --check js/i18n.js && node --check js/preprocess.js && node --check js/ocr-strategy.js && node --check js/text-utils.js && node --check js/wordlist.js && node --check sw.js",
     "test:ocr": "node tests/ocr-accuracy.mjs"
   },
   "keywords": [
@@ -12,9 +17,16 @@
     "bangla",
     "bengali",
     "arabic",
+    "english",
     "pdf",
     "tesseract",
-    "pwa"
+    "tesseract.js",
+    "pdf.js",
+    "pwa",
+    "offline",
+    "privacy",
+    "local-first",
+    "text-extraction"
   ],
   "author": "Md Asadullah Al Munib",
   "license": "MIT",
