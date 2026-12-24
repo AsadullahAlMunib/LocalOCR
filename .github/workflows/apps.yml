@@ -181,7 +181,8 @@ jobs:
 
   release:
     name: Attach installers to release
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Attach whatever built: one slow platform runner must not block the rest.
+    if: ${{ always() && startsWith(github.ref, 'refs/tags/v') }}
     needs: [desktop, android]
     runs-on: ubuntu-latest
     timeout-minutes: 15
