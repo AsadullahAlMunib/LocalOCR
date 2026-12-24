@@ -99,7 +99,7 @@ angle and print quality, which is why the review step exists.
 | Hard scanned PDF (rotated, shadow) | Bangla | 99.48% |
 | Multi-page mixed PDF (4 pages) | Bangla + English + Arabic | 98.37% |
 
-Version 1.2.0 added a harder photo-like sample set (17 samples: rotation, shadows, blur, JPEG artifacts, small fonts, two columns, dark screenshots, sideways/upside-down pages, hard PDFs). Mean character accuracy on that set rose from 57.60% (1.1.0 pipeline) to **99.09%**; the clean set mean is 98.12%. Fully vocalized Arabic remains the weakest case.
+A harder photo-like sample set was added (17 samples: rotation, shadows, blur, JPEG artifacts, small fonts, two columns, dark screenshots, sideways/upside-down pages, hard PDFs). Mean character accuracy on that set rose from 57.60% (previous pipeline) to **99.09%**; the clean set mean is 98.12%. Fully vocalized Arabic remains the weakest case.
 
 The black-and-white threshold made the photo-like sample worse (97.56%), so
 it is off by default.
