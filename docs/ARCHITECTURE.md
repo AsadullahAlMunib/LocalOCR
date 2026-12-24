@@ -76,12 +76,19 @@ Everything DOM- and workflow-related:
 - **Result views** — the default result is a Lens-style overlay: each
   OCR'd image/page is shown with its recognized words on top, at their
   real positions; doubtful words are amber and zoom widens the stage
-  inside a scrollable frame. Selection modes (Word / Line / Paragraph):
-  a tap copies the word, or selects the whole line/paragraph — all its
-  chips highlight together and a sticky selection bar previews the text
-  with Copy/Clear. Copying follows reading order (Arabic right-to-left),
-  and a paragraph joins wrapped lines with spaces so sentences stay
-  whole, keeping a line break after a finished sentence. A toggle switches
+  inside a scrollable frame. Selection is free drag, like mouse text
+  selection (Pointer Events, so mouse/touch/pen share one path): press
+  anywhere on the image and drag as far as you want; every word between
+  the start and the pointer in reading order highlights live, snapping
+  to the nearest word when the pointer is on empty image area. A plain
+  tap copies the single word, a drag ends in a sticky selection bar
+  previewing the text with Copy/Clear, tapping empty area clears, and
+  Shift+click extends from the last anchor. The stage uses
+  `touch-action: none`, so a touch-drag on the image selects instead of
+  scrolling (the page still scrolls from outside the image). Copying
+  follows reading order (Arabic right-to-left); wrapped lines join with
+  spaces so sentences stay whole, a line break follows a finished
+  sentence, and a blank line marks a paragraph crossing. A toggle switches
   to the plain text view (editable, copy/download). Text-layer PDF pages
   have no image, so they appear in the text view only.
 - **Result and review** — sections are joined with `===== title =====`
@@ -104,8 +111,11 @@ the source transformed exactly like the OCR pipeline transformed it
 white quiet-zone border. `toOverlayBoxes()` subtracts the border and
 expresses boxes as percentages, so chips track the image at any size or
 zoom. Boxes also carry block/paragraph/line identity and reading order
-(from `wordsFromBlocks()`), which `selectionBoxes()` / `selectionText()`
-use for line/paragraph selection. `js/ocr-strategy.js` reports the
+(from `wordsFromBlocks()`): `rangeBoxes()` turns a drag's start/end
+words into the inclusive reading-order range, `nearestBox()` snaps a
+pointer on empty image area to the closest word, and `selectionText()`
+renders the range copyable (wrapped lines joined, sentence/paragraph
+breaks kept). `js/ocr-strategy.js` reports the
 winning attempt's geometry (turns, skew, size, border) for this mapping.
 
 ### `js/text-utils.js` — pure text logic
