@@ -109,7 +109,8 @@ test('Arabic PDF line: items read right-to-left', () => {
     str, transform: [size, 0, 0, size, x, y],
     width: str.length * size * 0.5, height: size, hasEOL: false,
   });
-  // Visually: "العلم" on the right, "نور" on the left -> reading order العلم نور
+  // Visually the first Arabic word sits on the right, the second on the
+  // left, so reading order is right-to-left.
   const out = reconstructPdfText([item('نور', 100), item('العلم', 300)]);
   assert.equal(out, 'العلم نور');
 });
