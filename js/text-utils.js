@@ -385,6 +385,55 @@ export function findUnknownWords(text, wordSet, personalSet = new Set()) {
 }
 
 /** Words Tesseract itself was unsure about, worst first, de-duplicated. */
+/**
+ * Dictionary-guided correction suggestion for a doubtful word.
+ * Returns the single closest wordlist word (same script) when it is
+ * unambiguously close, else null. This is only ever a *suggestion*
+ * shown in the review list — the text is never changed silently, so
+ * proper nouns and rare correct words stay untouched unless the user
+ * taps to accept. Distance is Levenshtein over code points; Bengali
+ * conjuncts are multi-code-point, so the budget scales with length.
+ */
+export function suggestCorrection(word, wordSet) {
+  const w = String(word ?? '').trim();
+  if (w.length < 3 || !wordSet?.size) return null;
+  const script = BENGALI_RE.test(w) ? BENGALI_RE
+    : ARABIC_RE.test(w) ? ARABIC_RE : /^[A-Za-z]+$/.test(w) ? /^[A-Za-z]+$/ : null;
+  if (!script) return null;
+  const key = ARABIC_RE.test(w) ? w.replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+    : BENGALI_RE.test(w) ? w : w.toLowerCase();
+  if (wordSet.has(key)) return null; // already a known word
+  const maxDist = [...key].length <= 5 ? 1 : 2;
+  let best = null;
+  let bestDist = maxDist + 1;
+  let tied = false;
+  for (const cand of wordSet) {
+    if (!script.test(cand)) continue;
+    if (Math.abs([...cand].length - [...key].length) > maxDist) continue;
+    const d = editDistance(key, cand, maxDist);
+    if (d < bestDist) { best = cand; bestDist = d; tied = false; }
+    else if (d === bestDist && cand !== best) tied = true;
+  }
+  return best && !tied && bestDist <= maxDist ? best : null;
+}
+
+function editDistance(a, b, cap) {
+  const A = [...a], B = [...b];
+  let prev = Array.from({ length: B.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= A.length; i++) {
+    const cur = [i];
+    let rowMin = i;
+    for (let j = 1; j <= B.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1,
+        prev[j - 1] + (A[i - 1] === B[j - 1] ? 0 : 1));
+      rowMin = Math.min(rowMin, cur[j]);
+    }
+    if (rowMin > cap) return cap + 1; // early exit: already too far
+    prev = cur;
+  }
+  return prev[B.length];
+}
+
 export function lowConfidenceWords(words, threshold = 75) {
   const byWord = new Map();
   for (const w of words ?? []) {

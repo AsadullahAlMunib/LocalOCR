@@ -1,12 +1,14 @@
 import {
   formatOcrText, reconstructPdfText, detectGarbled, parsePageRange,
-  findUnknownWords, lowConfidenceWords, wordsFromBlocks, toMarkdown,
-} from './text-utils.js?v=5';
-import { WORDLIST } from './wordlist.js?v=5';
-import { STRINGS, UI_LANGUAGES, DEFAULT_UI_LANGUAGE } from './i18n.js?v=5';
-import { rgbaToGray, grayToRgba, planScale, scoreOcrWords } from './preprocess.js?v=5';
-import { runOcrStrategy } from './ocr-strategy.js?v=5';
-import { toOverlayBoxes, overlayFontSize, rangeBoxes, nearestBox, selectionText } from './overlay.js?v=5';
+  findUnknownWords, lowConfidenceWords, suggestCorrection, wordsFromBlocks, toMarkdown,
+} from './text-utils.js?v=7';
+import { WORDLIST } from './wordlist.js?v=7';
+import { STRINGS, UI_LANGUAGES, DEFAULT_UI_LANGUAGE } from './i18n.js?v=7';
+import { rgbaToGray, grayToRgba, planScale, scoreOcrWords } from './preprocess.js?v=7';
+import { runOcrStrategy } from './ocr-strategy.js?v=7';
+import { toOverlayBoxes, overlayFontSize, rangeBoxes, nearestBox, selectionText } from './overlay.js?v=7';
+import { BUILD_INFO } from './build-info.js?v=7';
+import { RELEASES_API_URL, detectAbi, evaluateRelease } from './update.js?v=7';
 
 const PDFJS_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/build/pdf.min.mjs';
 const PDFJS_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/build/pdf.worker.min.mjs';
@@ -32,8 +34,14 @@ const els = {
   viewOverlayBtn: $('view-overlay-btn'), viewTextBtn: $('view-text-btn'),
   selectionBar: $('selection-bar'), selectionPreview: $('selection-preview'),
   selectionCopy: $('selection-copy'), selectionClear: $('selection-clear'),
+  selectionAll: $('selection-all'), selectionShare: $('selection-share'),
+  selectionSearch: $('selection-search'),
   btnSelectAll: $('btn-select-all'),
   toast: $('toast'),
+  updateBanner: $('update-banner'), updateText: $('update-text'),
+  updateDownload: $('update-download'), updateDismiss: $('update-dismiss'),
+  updateCheckWrap: $('update-check-wrap'),
+  btnCheckUpdates: $('btn-check-updates'),
 };
 
 let queue = [];           // [{id, file, kind:'image'|'pdf', url}]
@@ -50,6 +58,7 @@ let resultSections = [];  // sections of the last run, incl. overlay data
 let resultView = 'overlay'; // 'overlay' | 'text'
 let selectionValue = '';    // text of the current overlay selection
 let selectionAnchor = null; // { section, box } drag/shift-click anchor
+let selectionState = null;  // { section, boxes } current range, for actions/handles
 let overlayUrls = [];     // object URLs to revoke when results are replaced
 
 const personalDict = new Set((() => {
@@ -95,6 +104,7 @@ function applyLanguage(next) {
   // result text and its content-based direction are left untouched.
   renderQueue();
   renderOverlay();
+  renderUpdateBanner();
   updateStats();
   if (!running) { setStatus(''); els.progressText.textContent = ''; }
 }
@@ -348,7 +358,9 @@ async function buildOverlay(source, srcW, srcH, ocr) {
   const url = await makeDisplayUrl(source, srcW, srcH, ocr.overlay);
   if (!url) return null;
   overlayUrls.push(url);
-  return { url, boxes };
+  // width/height let the stage reserve the exact aspect ratio before
+  // the image loads, so chips can never collapse below the image.
+  return { url, boxes, width: ocr.overlay.width, height: ocr.overlay.height };
 }
 
 async function ocrImageFile(file, onProgress) {
@@ -363,13 +375,14 @@ async function ocrImageFile(file, onProgress) {
     try {
       const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' })
         .catch(() => createImageBitmap(file));
+      const bmpW = bmp.width, bmpH = bmp.height;
       const boxes = toOverlayBoxes(res.words,
-        { width: bmp.width, height: bmp.height, border: 0 });
+        { width: bmpW, height: bmpH, border: 0 });
       bmp.close?.();
       if (boxes.length) {
         const url = URL.createObjectURL(file);
         overlayUrls.push(url);
-        overlay = { url, boxes };
+        overlay = { url, boxes, width: bmpW, height: bmpH };
       }
     } catch { /* overlay is a bonus; text result still stands */ }
     return { text: res.text, overlay };
@@ -646,11 +659,31 @@ function fitOverlayFonts(stage) {
 function clearSelection() {
   selectionValue = '';
   selectionAnchor = null;
+  selectionState = null;
   els.selectionBar.hidden = true;
   els.selectionPreview.textContent = '';
   for (const el of els.overlayList.querySelectorAll('.overlay-word.selected')) {
     el.classList.remove('selected');
   }
+  for (const h of els.overlayList.querySelectorAll('.sel-handle')) h.hidden = true;
+}
+
+/* Position the two drag handles at the selection's first/last word,
+   Lens-style, so the range can be adjusted after selecting. */
+function placeHandles(section, boxes) {
+  for (const s of resultSections) {
+    if (s._handles) { s._handles.start.hidden = true; s._handles.end.hidden = true; }
+  }
+  if (!section._handles || !boxes.length) return;
+  const first = boxes[0];
+  const last = boxes[boxes.length - 1];
+  const { start, end } = section._handles;
+  start.style.left = `${first.left}%`;
+  start.style.top = `calc(${first.top + first.height}% )`;
+  end.style.left = `${last.left + last.width}%`;
+  end.style.top = `calc(${last.top + last.height}% )`;
+  start.hidden = false;
+  end.hidden = false;
 }
 
 function showSelection(section, boxes, { bar = true } = {}) {
@@ -659,13 +692,16 @@ function showSelection(section, boxes, { bar = true } = {}) {
     el.classList.toggle('selected', inRange.has(el._box));
   }
   selectionValue = selectionText(boxes);
+  selectionState = boxes.length ? { section, boxes } : null;
   els.selectionPreview.textContent = selectionValue;
   els.selectionBar.hidden = !bar || !selectionValue;
+  if (bar && boxes.length) placeHandles(section, boxes);
 }
 
 async function tapWord(section, box) {
   selectionAnchor = { section, box };
-  showSelection(section, [box], { bar: false });
+  showSelection(section, [box]); // bar stays: Share/Search/Select-all ready
+  navigator.vibrate?.(10);
   await copyText(box.text, t('wordCopied', { word: box.text }));
 }
 
@@ -685,8 +721,32 @@ function attachDragSelection(stage, section) {
     return { box: nearestBox(boxes, x, y), fromEmpty: true };
   };
 
+  const activePointers = new Map();
+  let pinch = null; // { dist, zoom }
   stage.addEventListener('pointerdown', (e) => {
-    if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePointers.size === 2) {
+      // Second finger: pinch-zoom takes over, selection drag cancels.
+      drag = null;
+      const [a, b] = [...activePointers.values()];
+      pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y), zoom: stage._getZoom?.() ?? 1 };
+      return;
+    }
+    if (!e.isPrimary) return;
+    const handle = e.target.closest?.('.sel-handle');
+    if (handle && selectionState?.section === section) {
+      // Dragging a handle moves that end of the range; the other end anchors.
+      e.preventDefault();
+      const cur = selectionState.boxes;
+      const anchor = handle.classList.contains('start') ? cur[cur.length - 1] : cur[0];
+      drag = {
+        pointerId: e.pointerId, anchor, current: anchor,
+        startX: e.clientX, startY: e.clientY, moved: true, fromEmpty: false,
+      };
+      stage.setPointerCapture?.(e.pointerId);
+      return;
+    }
     const { box, fromEmpty } = boxAtEvent(e);
     if (!box) return;
     e.preventDefault(); // no image drag, no native text selection
@@ -704,6 +764,15 @@ function attachDragSelection(stage, section) {
   });
 
   stage.addEventListener('pointermove', (e) => {
+    if (activePointers.has(e.pointerId)) {
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    if (pinch && activePointers.size === 2) {
+      const [a, b] = [...activePointers.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch.dist > 0) stage._setZoom?.(pinch.zoom * (dist / pinch.dist));
+      return;
+    }
     if (!drag || e.pointerId !== drag.pointerId) return;
     if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 6) {
       drag.moved = true;
@@ -716,6 +785,8 @@ function attachDragSelection(stage, section) {
   });
 
   const finish = async (e) => {
+    activePointers.delete(e.pointerId);
+    if (activePointers.size < 2) pinch = null;
     if (!drag || e.pointerId !== drag.pointerId) return;
     const done = drag;
     drag = null;
@@ -728,6 +799,7 @@ function attachDragSelection(stage, section) {
     }
     selectionAnchor = { section, box: done.anchor };
     showSelection(section, rangeBoxes(boxes, done.anchor, done.current));
+    navigator.vibrate?.(10);
   };
   stage.addEventListener('pointerup', finish);
   stage.addEventListener('pointercancel', finish);
@@ -735,6 +807,11 @@ function attachDragSelection(stage, section) {
   // Chips stay real buttons for keyboard users: Enter/Space fires a
   // click with detail 0 (pointer taps are handled above and the
   // follow-up click suppressed). Shift+click extends the range.
+  stage.addEventListener('dblclick', (e) => {
+    e.preventDefault();
+    const z = stage._getZoom?.() ?? 1;
+    stage._setZoom?.(z > 1 ? 1 : 2);
+  });
   stage.addEventListener('click', async (e) => {
     if (Date.now() < suppressClickUntil) return;
     const chip = e.target.closest?.('.overlay-word');
@@ -751,6 +828,25 @@ els.selectionCopy.addEventListener('click', async () => {
   if (selectionValue) await copyText(selectionValue, t('copied'));
 });
 els.selectionClear.addEventListener('click', clearSelection);
+els.selectionAll.addEventListener('click', () => {
+  if (!selectionState) return;
+  const { section } = selectionState;
+  selectionAnchor = { section, box: section.overlay.boxes[0] };
+  showSelection(section, section.overlay.boxes);
+});
+els.selectionShare.addEventListener('click', async () => {
+  if (!selectionValue) return;
+  if (navigator.share) {
+    try { await navigator.share({ text: selectionValue }); return; }
+    catch { /* user cancelled or share failed: fall through to copy */ }
+  }
+  await copyText(selectionValue, t('copied'));
+});
+els.selectionSearch.addEventListener('click', () => {
+  if (!selectionValue) return;
+  const q = encodeURIComponent(selectionValue.slice(0, 500));
+  window.open(`https://www.google.com/search?q=${q}`, '_blank', 'noopener');
+});
 els.btnSelectAll.addEventListener('click', () => {
   els.result.focus();
   els.result.select();
@@ -774,6 +870,10 @@ function renderOverlay() {
     const stage = document.createElement('div');
     stage.className = 'overlay-stage';
     stage.dir = 'ltr'; // image coordinates are physical, never mirrored
+    if (section.overlay.width && section.overlay.height) {
+      stage.style.aspectRatio =
+        `${section.overlay.width} / ${section.overlay.height}`;
+    }
     const img = document.createElement('img');
     img.src = section.overlay.url;
     img.alt = section.title ?? '';
@@ -793,6 +893,15 @@ function renderOverlay() {
       b._box = box;
       stage.append(b);
     }
+    const handleStart = document.createElement('div');
+    handleStart.className = 'sel-handle start';
+    handleStart.hidden = true;
+    const handleEnd = document.createElement('div');
+    handleEnd.className = 'sel-handle end';
+    handleEnd.hidden = true;
+    stage.append(handleStart, handleEnd);
+    section._stage = stage;
+    section._handles = { start: handleStart, end: handleEnd };
     attachDragSelection(stage, section);
     frame.append(stage);
 
@@ -817,6 +926,8 @@ function renderOverlay() {
       zoomIn.disabled = zoom >= 3;
       requestAnimationFrame(() => fitOverlayFonts(stage));
     };
+    stage._getZoom = () => zoom;
+    stage._setZoom = setZoom;
     zoomIn.addEventListener('click', () => setZoom(zoom + 0.5));
     zoomOut.addEventListener('click', () => setZoom(zoom - 0.5));
     tools.append(spacer, zoomOut, zoomIn);
@@ -904,14 +1015,17 @@ function renderReview() {
 
   els.lowConfList.innerHTML = '';
   for (const w of low) {
-    els.lowConfList.append(chip(w.word, `${w.confidence}%`, () => openFix(w.word, t('lowConfContext', { conf: w.confidence }))));
+    const sug = suggestCorrection(w.word, WORDLIST);
+    els.lowConfList.append(chip(w.word, sug ? `${w.confidence}% → ${sug}?` : `${w.confidence}%`,
+      () => openFix(w.word, t('lowConfContext', { conf: w.confidence }), sug)));
   }
   els.lowConfWrap.hidden = low.length === 0;
 
   els.unknownList.innerHTML = '';
   for (const w of unknown) {
-    els.unknownList.append(chip(w.word, w.count > 1 ? `×${w.count}` : '', () =>
-      openFix(w.word, t('unknownContext'))));
+    const sug = suggestCorrection(w.word, WORDLIST);
+    els.unknownList.append(chip(w.word, sug ? `→ ${sug}?` : (w.count > 1 ? `×${w.count}` : ''),
+      () => openFix(w.word, t('unknownContext'), sug)));
   }
   els.unknownWrap.hidden = unknown.length === 0;
   els.review.hidden = low.length === 0 && unknown.length === 0;
@@ -925,10 +1039,12 @@ els.result.addEventListener('input', () => {
 });
 
 /* fix dialog */
-function openFix(word, context) {
+function openFix(word, context, suggestion = null) {
   fixTarget = word;
   els.fixContext.textContent = context;
-  els.fixInput.value = word;
+  // Prefill the dictionary suggestion when there is one; the user
+  // still decides — nothing is replaced until they tap Replace.
+  els.fixInput.value = suggestion ?? word;
   els.fixDialog.showModal();
   els.fixInput.focus();
   els.fixInput.select();
@@ -986,10 +1102,76 @@ $('btn-clear').addEventListener('click', () => {
   renderReview();
 });
 
+/* ---------------- installed-app updates ---------------- */
+
+// Only the bundled Android/desktop apps check for updates: the website
+// is always the latest deploy. BUILD_INFO is stamped at bundle time by
+// apps/shared/prepare-web.mjs (platform + version); on the web it says
+// platform "web" and everything below stays hidden and silent. The
+// check runs once on launch and on the manual button tap — nothing
+// else, no tracking, and any failure (offline, rate limit) is silent
+// on launch and a short toast on manual tap.
+let pendingUpdate = null; // { version, url } when a newer release exists
+
+function renderUpdateBanner() {
+  if (!pendingUpdate) { els.updateBanner.hidden = true; return; }
+  els.updateText.textContent = t('updateAvailable', { version: pendingUpdate.version });
+  els.updateDownload.href = pendingUpdate.url;
+  els.updateBanner.hidden = false;
+}
+
+async function checkForUpdates(manual) {
+  if (BUILD_INFO.platform === 'web') return;
+  if (manual) showToast(t('updateChecking'));
+  try {
+    const res = await fetch(RELEASES_API_URL, {
+      headers: { Accept: 'application/vnd.github+json' },
+    });
+    if (!res.ok) throw new Error(`releases API ${res.status}`);
+    const abi = detectAbi(
+      navigator.userAgent,
+      navigator.userAgentData?.platform ?? navigator.platform ?? '',
+    );
+    const result = evaluateRelease(BUILD_INFO, await res.json(), abi);
+    if (result.state === 'update') {
+      pendingUpdate = result;
+      renderUpdateBanner();
+    } else if (manual) {
+      showToast(t(result.state === 'current' ? 'updateCurrent' : 'updateFailed'));
+    }
+  } catch {
+    if (manual) showToast(t('updateFailed')); // launch check stays silent
+  }
+}
+
+if (BUILD_INFO.platform !== 'web') {
+  els.updateCheckWrap.hidden = false;
+  els.btnCheckUpdates.addEventListener('click', () => checkForUpdates(true));
+  els.updateDismiss.addEventListener('click', () => {
+    pendingUpdate = null;
+    renderUpdateBanner();
+  });
+  // Download opens in the system browser (target=_blank): Android then
+  // offers to install the APK over the current app. Nothing is
+  // downloaded or installed silently.
+  checkForUpdates(false);
+}
+
 /* PWA: cache the app shell + CDN libraries for offline use after first load */
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js')
-    .then(() => { els.offlineNote.hidden = false; })
+    .then((reg) => {
+      els.offlineNote.hidden = false;
+      reg.update().catch(() => {}); // check for a newer shell now
+    })
     .catch(() => {});
+  // Self-healing updates: when a new service worker takes control,
+  // reload once so the page never runs a mix of old/new files (the
+  // stale-CSS overlay bug). sessionStorage guards against loops.
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (sessionStorage.getItem('local-ocr-sw-reloaded')) return;
+    sessionStorage.setItem('local-ocr-sw-reloaded', '1');
+    location.reload();
+  });
 }
 applyLanguage(uiLang);
