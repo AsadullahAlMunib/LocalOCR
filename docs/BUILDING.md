@@ -53,7 +53,37 @@ runners:
 - **Pushing a version tag** (`v*`) does the same and also attaches the
   installers to a GitHub Release.
 
-No secrets or certificates are needed.
+No secrets or certificates are needed to build. One optional secret
+makes Android updates install smoothly — see "Updates" below.
+
+## Updates — how the Android app updates itself
+
+The installed Android app (and the desktop app) checks for a newer
+release on launch, and from the **Check for updates** button at the
+bottom of the app. It asks the GitHub Releases API for the latest
+release of this repository and compares it with the version stamped
+into the app when it was built. If a newer release exists, a banner
+offers **Download update**: on Android that downloads the APK matching
+the phone's architecture (64-bit / 32-bit / universal) in the system
+browser, and Android then installs it over the current app. Nothing is
+downloaded or installed silently, the check fails quietly when
+offline, and the website never checks (it is always current).
+
+So shipping an update is just publishing a release:
+
+1. Bump `version` in the root `package.json` (the single source of
+   truth) and commit.
+2. Push a matching tag, e.g. `git tag vX.Y.Z && git push origin vX.Y.Z`
+   (use the same numbers as the package version).
+3. The workflow builds everything, stamps that version into the apps
+   (Android `versionName`, plus a `versionCode` derived from it so it
+   always increases), and attaches the installers to the release.
+4. Installed apps see the new release on next launch and offer it.
+
+Manual "Run workflow" builds are stamped with the `package.json`
+version too, with the run number folded into the Android
+`versionCode` so they also install over earlier manual builds. They
+do not trigger the in-app update banner — only published releases do.
 
 ## Build locally
 
@@ -104,7 +134,23 @@ Everything here is free and unsigned, by design:
 
 - **Android:** the APK is a *debug* build. It installs directly on a
   phone (allow "install unknown apps" for your browser/file manager),
-  but it cannot be published to Google Play. For a Play release you
+  but it cannot be published to Google Play. Android only installs an
+  update over an existing app when it is signed with the **same key**,
+  so the workflow keeps the debug keystore stable: if the repo secret
+  `ANDROID_DEBUG_KEYSTORE_B64` is set (base64 of a `debug.keystore`
+  file), that key is used; otherwise the keystore is restored from
+  the GitHub Actions cache and re-saved after the build. The cache is
+  best effort — GitHub can evict it (unused for a week, or cache
+  pressure), and if that happens the next APK will refuse to install
+  over the old one until the old app is uninstalled first. For
+  reliable updates, set the secret once: generate a keystore with
+  `keytool -genkeypair -keystore debug.keystore -storepass android
+  -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048
+  -validity 10000 -dname "CN=Android Debug,O=Android,C=US"`, then add
+  `base64 -w0 debug.keystore` as the `ANDROID_DEBUG_KEYSTORE_B64`
+  Actions secret and keep the file itself private — never commit it.
+  Note the first APK a user installs decides the key: switching keys
+  later always means one uninstall-first update. For a Play release you
   need your own keystore: create one with Android Studio
   (**Build → Generate Signed App Bundle**), keep the `.jks` file and
   its passwords somewhere safe and private — never commit them — and
