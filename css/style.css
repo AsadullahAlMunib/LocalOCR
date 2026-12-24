@@ -380,6 +380,19 @@ textarea#result {
 @media (min-width: 900px) {
   main, .app-header, footer { max-width: 840px; }
 }
+/* Installed-app update banner: quiet accent panel, never blocking. */
+.update-banner {
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  margin-top: 14px;
+}
+.update-banner p { margin: 0; font-weight: 600; }
+.update-banner .btn-row { margin-top: 10px; }
+.update-banner a.btn { text-align: center; text-decoration: none; }
+#update-check-wrap { margin-top: 10px; }
+#btn-check-updates { flex: none; min-height: 44px; padding: 8px 16px; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; scroll-behavior: auto !important; }
 }
