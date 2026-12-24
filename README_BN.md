@@ -143,7 +143,9 @@ static ফাইল ও নির্দিষ্ট সংস্করণের 
   বেশিরভাগ আধুনিক ফোন), `LocalOCR-android-armeabi-v7a.apk` (৩২-বিট,
   পুরনো ফোন) আর `LocalOCR-android-universal.apk` (দুটোই, নিশ্চিত না
   হলে)। আকার প্রায় একই; আলাদা করা শুধু যাতে তোমার ফোনে ইনস্টল হয়।
-  জিজ্ঞেস করলে "install unknown apps" অনুমতি দাও।
+  জিজ্ঞেস করলে "install unknown apps" অনুমতি দাও। Android অ্যাপ নিজেই
+  আপডেট আছে কিনা দেখে, নতুন APK এলে জানিয়ে দেয় (অ্যাপের ভেতরে
+  "আপডেট আছে কিনা দেখো" বাটনও আছে)।
 - **Windows:** `LocalOCR-windows-x64.exe` ইনস্টলার। সাইন করা নয় বলে
   SmartScreen সতর্ক করতে পারে — **More info → Run anyway** দাও।
 - **macOS:** `LocalOCR-macos-arm64.dmg` (Apple silicon) বা

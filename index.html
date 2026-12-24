@@ -10,7 +10,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="css/style.css?v=6">
+<link rel="stylesheet" href="css/style.css?v=7">
 </head>
 <body>
 <header class="app-header">
@@ -31,6 +31,16 @@
 
 <main>
   <p class="privacy-badge" data-i18n="privacy">🔒 Everything happens on your phone — images/PDFs never go to a server. After the language files download the first time, it also works offline.</p>
+
+  <!-- Installed-app update banner (Android/desktop only; the website
+       is always current, so this never shows there) -->
+  <div id="update-banner" class="update-banner" role="status" hidden>
+    <p id="update-text"></p>
+    <div class="btn-row">
+      <a id="update-download" class="btn btn-primary" href="#" target="_blank" rel="noopener" data-i18n="updateDownload">Download update</a>
+      <button id="update-dismiss" class="btn" type="button" data-i18n="updateDismiss">Later</button>
+    </div>
+  </div>
 
   <!-- 1. Input -->
   <section class="card" aria-labelledby="h-input">
@@ -181,6 +191,7 @@
 
 <footer>
   <p><span data-i18n="footerText">Local OCR · completely free and open source (MIT)</span> · <span id="offline-note" data-i18n="offlineNote" hidden>Works offline after the first load.</span></p>
+  <p id="update-check-wrap" hidden><button id="btn-check-updates" class="btn" type="button" data-i18n="btnCheckUpdates">⬆ Check for updates</button></p>
 </footer>
 
 <dialog id="fix-dialog">
@@ -201,6 +212,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
-<script type="module" src="js/app.js?v=6"></script>
+<script type="module" src="js/app.js?v=7"></script>
 </body>
 </html>

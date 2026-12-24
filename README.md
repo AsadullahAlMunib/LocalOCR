@@ -152,7 +152,9 @@ repository's **Releases** page, or build them yourself from the
   most modern phones), `LocalOCR-android-armeabi-v7a.apk` (32-bit, older
   phones) and `LocalOCR-android-universal.apk` (both, if unsure). They
   are nearly the same size; the split just guarantees your phone can
-  install it. Allow "install unknown apps" when asked.
+  install it. Allow "install unknown apps" when asked. The Android
+  app checks for updates itself and offers the new APK when one is
+  released (there is also a "Check for updates" button in the app).
 - **Windows:** `LocalOCR-windows-x64.exe` installer. It is unsigned, so
   SmartScreen may warn — choose **More info → Run anyway**.
 - **macOS:** `LocalOCR-macos-arm64.dmg` (Apple silicon) or
