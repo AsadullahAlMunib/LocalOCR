@@ -552,3 +552,88 @@ test('selectionText hugs punctuation to its word', () => {
   assert.equal(selectionText(boxes), 'সে গেল।');
   assert.equal(selectionText([]), '');
 });
+
+import { suggestCorrection } from '../js/text-utils.js';
+
+test('suggestCorrection fixes real old-print OCR errors unambiguously', () => {
+  // Errors actually seen on a 1933 Bangla book page in live testing.
+  assert.equal(suggestCorrection('চলেচে', WORDLIST), 'চলেছে');
+  assert.equal(suggestCorrection('স্পঞ্ট', WORDLIST), 'স্পষ্ট');
+  assert.equal(suggestCorrection('আগ্রাহ', WORDLIST), 'আগ্রহ');
+  assert.equal(suggestCorrection('ধরশ্মতন্ত্র', WORDLIST), 'ধর্মতন্ত্র');
+  assert.equal(suggestCorrection('শাস্তিনিকেতম', WORDLIST), 'শান্তিনিকেতন');
+});
+
+test('suggestCorrection never touches known words or far-off names', () => {
+  assert.equal(suggestCorrection('বাংলা', WORDLIST), null); // known word
+  assert.equal(suggestCorrection('অপরিচিতনাম', WORDLIST), null); // too far
+  assert.equal(suggestCorrection('ab', WORDLIST), null); // too short
+  assert.equal(suggestCorrection('', WORDLIST), null);
+});
+
+import {
+  parseVersion, compareVersions, isUpdateAvailable,
+  detectAbi, pickApkAsset, evaluateRelease,
+} from '../js/update.js';
+
+test('parseVersion/compareVersions handle tags and partial versions', () => {
+  assert.deepEqual(parseVersion('v1.3.0'), [1, 3, 0]);
+  assert.deepEqual(parseVersion('1.3'), [1, 3, 0]);
+  assert.deepEqual(parseVersion('2'), [2, 0, 0]);
+  assert.equal(parseVersion('nightly'), null);
+  assert.equal(parseVersion(null), null);
+  assert.equal(compareVersions('v1.3.0', '1.2.9'), 1);
+  assert.equal(compareVersions('1.2.0', 'v1.2.0'), 0);
+  assert.equal(compareVersions('1.2.0', '1.10.0'), -1); // numeric, not lexical
+  assert.equal(compareVersions('x', '1.0.0'), null);
+  assert.equal(isUpdateAvailable('1.2.0', 'v1.3.0'), true);
+  assert.equal(isUpdateAvailable('1.3.0', 'v1.3.0'), false);
+  assert.equal(isUpdateAvailable('1.3.0', 'v1.2.0'), false);
+});
+
+test('detectAbi reads 64-bit and 32-bit hints, else null', () => {
+  assert.equal(detectAbi('Mozilla/5.0 (Linux; Android 14; arm64-v8a)'), 'arm64-v8a');
+  assert.equal(detectAbi('', 'aarch64'), 'arm64-v8a');
+  assert.equal(detectAbi('Mozilla/5.0 (Linux; Android 9; armeabi-v7a)'), 'armeabi-v7a');
+  assert.equal(detectAbi('Mozilla/5.0 (Linux; Android 14; SM-A155F)'), null);
+  assert.equal(detectAbi(), null);
+});
+
+const RELEASE_ASSETS = [
+  { name: 'LocalOCR-android-arm64-v8a.apk', browser_download_url: 'https://x/arm64.apk' },
+  { name: 'LocalOCR-android-armeabi-v7a.apk', browser_download_url: 'https://x/v7a.apk' },
+  { name: 'LocalOCR-android-universal.apk', browser_download_url: 'https://x/universal.apk' },
+  { name: 'LocalOCR-windows-x64.exe', browser_download_url: 'https://x/win.exe' },
+];
+
+test('pickApkAsset matches ABI, falls back to universal, then any APK', () => {
+  assert.equal(pickApkAsset(RELEASE_ASSETS, 'arm64-v8a'), 'https://x/arm64.apk');
+  assert.equal(pickApkAsset(RELEASE_ASSETS, 'armeabi-v7a'), 'https://x/v7a.apk');
+  assert.equal(pickApkAsset(RELEASE_ASSETS, null), 'https://x/universal.apk');
+  assert.equal(pickApkAsset([RELEASE_ASSETS[0]], null), 'https://x/arm64.apk');
+  assert.equal(pickApkAsset([], 'arm64-v8a'), null);
+  assert.equal(pickApkAsset(null, null), null);
+});
+
+test('evaluateRelease decides update/current/unknown per platform', () => {
+  const release = {
+    tag_name: 'v1.3.0', html_url: 'https://x/release', assets: RELEASE_ASSETS,
+  };
+  assert.deepEqual(
+    evaluateRelease({ version: '1.2.0', platform: 'android' }, release, 'armeabi-v7a'),
+    { state: 'update', version: '1.3.0', url: 'https://x/v7a.apk' });
+  assert.deepEqual(
+    evaluateRelease({ version: '1.2.0', platform: 'desktop' }, release),
+    { state: 'update', version: '1.3.0', url: 'https://x/release' });
+  assert.deepEqual(
+    evaluateRelease({ version: '1.3.0', platform: 'android' }, release),
+    { state: 'current' });
+  assert.deepEqual(
+    evaluateRelease({ version: '1.2.0', platform: 'android' }, {}),
+    { state: 'unknown' });
+  // No APK assets: fall back to the release page rather than nothing.
+  assert.equal(
+    evaluateRelease({ version: '1.2.0', platform: 'android' },
+      { tag_name: 'v1.3.0', html_url: 'https://x/release', assets: [] }).url,
+    'https://x/release');
+});
