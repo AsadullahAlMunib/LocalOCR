@@ -26,7 +26,8 @@
           ],
           "target": "deb"
         }
-      ]
+      ],
+      "maintainer": "Md Asadullah Al Munib <AsadullahAlMunib@users.noreply.github.com>"
     },
     "mac": {
       "artifactName": "LocalOCR-macos-${arch}.${ext}",
@@ -73,5 +74,6 @@
     "prepare-web": "node ../shared/prepare-web.mjs web && node -e \"const fs=require('fs');fs.mkdirSync('build',{recursive:true});fs.copyFileSync('../../icons/icon-512.png','build/icon.png')\"",
     "start": "npm run prepare-web && electron ."
   },
-  "version": "1.2.0"
+  "version": "1.2.0",
+  "homepage": "https://asadullahalmunib.github.io/LocalOCR/"
 }
