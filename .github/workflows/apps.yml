@@ -33,10 +33,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: build-apps-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   desktop:
     name: Desktop (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -89,6 +94,7 @@ jobs:
   android:
     name: Android APKs (32-bit + 64-bit)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -178,6 +184,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [desktop, android]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
