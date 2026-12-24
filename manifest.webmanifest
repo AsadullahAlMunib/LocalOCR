@@ -1,8 +1,8 @@
 {
-  "name": "Local OCR — বাংলা + English + العربية",
+  "name": "Local OCR — Bangla + English + Arabic",
   "short_name": "Local OCR",
-  "description": "ছবি ও PDF থেকে বাংলা, English ও আরবি লেখা, সম্পূর্ণ ফোনেই।",
-  "lang": "bn",
+  "description": "Bangla, English and Arabic text from images and PDFs, entirely on your phone.",
+  "lang": "en",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",
