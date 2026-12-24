@@ -1,6 +1,6 @@
 // Local OCR service worker: cache the app shell, and runtime-cache the CDN
 // libraries + OCR language data so the tool works offline after first use.
-const VERSION = 'local-ocr-v5';
+const VERSION = 'local-ocr-v6';
 const SHELL = [
   '.',
   'index.html',
@@ -41,7 +41,19 @@ self.addEventListener('fetch', (event) => {
                    url.hostname === 'unpkg.com';
   if (event.request.method !== 'GET') return;
 
-  if (url.origin === self.location.origin || isCdnLib) {
+  if (url.origin === self.location.origin) {
+    // Network-first for the app shell so a new deploy never mixes a fresh
+    // index.html with stale cached scripts; cache is the offline fallback.
+    event.respondWith(
+      fetch(event.request).then((res) => {
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(VERSION).then((cache) => cache.put(event.request, copy));
+        }
+        return res;
+      }).catch(() => caches.match(event.request))
+    );
+  } else if (isCdnLib) {
     // Cache-first (libraries/language data are version-pinned), network fills.
     event.respondWith(
       caches.match(event.request).then((hit) => {
