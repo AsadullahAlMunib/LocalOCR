@@ -637,3 +637,47 @@ test('evaluateRelease decides update/current/unknown per platform', () => {
       { tag_name: 'v1.3.0', html_url: 'https://x/release', assets: [] }).url,
     'https://x/release');
 });
+
+/* Stabilization round: edge cases that used to fail silently. */
+
+test('parsePageRange: reversed range works, impossible range is empty', () => {
+  assert.deepEqual(parsePageRange('5-2', 10), [2, 3, 4, 5]);
+  assert.deepEqual(parsePageRange('99-120', 10), []); // app shows a clear message
+  assert.deepEqual(parsePageRange('abc', 10), []);
+  assert.deepEqual(parsePageRange('0', 10), []);
+  assert.deepEqual(parsePageRange('3,3,2', 10), [2, 3]); // de-duplicated
+});
+
+test('suggestCorrection: known letter confusions beat unrelated ties', () => {
+  // চলেচে differs from চলেছে by চ/ছ, a classic Tesseract confusion.
+  assert.equal(suggestCorrection('চলেচে', new Set(['চলেছে', 'চলেভে'])), 'চলেছে');
+  // Transposed letters still suggest the real word.
+  assert.equal(suggestCorrection('বাংলদেশ', new Set(['বাংলাদেশ'])), 'বাংলাদেশ');
+});
+
+test('nearestBox/toOverlayBoxes survive NaN geometry', () => {
+  assert.equal(nearestBox([{ left: 0, top: 0, width: 10, height: 10 }], NaN, 5), null);
+  assert.deepEqual(toOverlayBoxes(
+    [{ text: 'word', confidence: 90, bbox: { x0: NaN, y0: 0, x1: 10, y1: 10 } }],
+    { width: 100, height: 100, border: 0 }), []);
+});
+
+test('selectionText keeps a blank line across paragraphs', () => {
+  const boxes = [
+    { text: 'প্রথম', order: 0, lineId: 0, paraId: 0 },
+    { text: 'প্যারা।', order: 1, lineId: 0, paraId: 0 },
+    { text: 'দ্বিতীয়', order: 2, lineId: 1, paraId: 1 },
+    { text: 'প্যারা।', order: 3, lineId: 1, paraId: 1 },
+  ];
+  assert.equal(selectionText(boxes), 'প্রথম প্যারা।\n\nদ্বিতীয় প্যারা।');
+});
+
+test('evaluateRelease ignores draft and prerelease releases', () => {
+  const base = { tag_name: 'v9.9.9', html_url: 'https://x/r', assets: RELEASE_ASSETS };
+  assert.deepEqual(
+    evaluateRelease({ version: '1.2.0', platform: 'android' }, { ...base, draft: true }),
+    { state: 'unknown' });
+  assert.deepEqual(
+    evaluateRelease({ version: '1.2.0', platform: 'android' }, { ...base, prerelease: true }),
+    { state: 'unknown' });
+});
