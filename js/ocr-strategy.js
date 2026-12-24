@@ -17,7 +17,7 @@
 
 import {
   preprocessGray, rotateQuarter, classifyScore,
-} from './preprocess.js?v=4';
+} from './preprocess.js?v=5';
 
 export async function runOcrStrategy(gray, width, height, options, ocrFn, hooks = {}) {
   const { clean = true, threshold = 'none' } = options ?? {};

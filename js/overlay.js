@@ -47,9 +47,9 @@ export function toOverlayBoxes(words, geometry, lowThreshold = 75) {
       confidence: Math.round(confidence),
       low: confidence < lowThreshold,
       left, top, width: boxWidth, height: boxHeight,
-      // Structure identity from wordsFromBlocks, for line/paragraph
-      // selection. Older word lists without it fall back to one
-      // implicit line/paragraph in array order.
+      // Structure identity from wordsFromBlocks: reading order drives
+      // drag selection, line/paragraph ids drive copy line breaks.
+      // Older word lists without it fall back to array order.
       blockId: w.blockId ?? 0,
       paraId: w.paraId ?? 0,
       lineId: w.lineId ?? 0,
@@ -74,25 +74,49 @@ export function overlayFontSize(boxHeightPx) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Selection: word / line / paragraph                                  */
+/* Free drag selection                                                 */
 /* ------------------------------------------------------------------ */
 
+function byReadingOrder(boxes) {
+  return [...(boxes ?? [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+}
+
 /**
- * The boxes that form one selectable unit around `tapped`, in reading
- * order. mode: 'word' | 'line' | 'paragraph'. Reading order is the
- * order Tesseract emitted the words (`order`), never x-position, so
- * Arabic lines copy right-to-left as read.
+ * Every box between `from` and `to` in reading order, inclusive, in
+ * whichever direction the user dragged. Reading order is the order
+ * Tesseract emitted the words (`order`), never x-position, so an
+ * Arabic drag still copies right-to-left as read. This is the whole
+ * selection model: no word/line/paragraph modes, just a range.
  */
-export function selectionBoxes(boxes, tapped, mode) {
-  const all = [...(boxes ?? [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-  if (!tapped || mode === 'word') return tapped ? [tapped] : [];
-  if (mode === 'line') {
-    return all.filter((b) => (b.lineId ?? 0) === (tapped.lineId ?? 0));
+export function rangeBoxes(boxes, from, to) {
+  const all = byReadingOrder(boxes);
+  if (!from || !to || !all.length) return [];
+  let i = all.indexOf(from);
+  let j = all.indexOf(to);
+  // Fall back to matching by order if the caller passes a copy.
+  if (i < 0) i = all.findIndex((b) => (b.order ?? 0) === (from.order ?? 0));
+  if (j < 0) j = all.findIndex((b) => (b.order ?? 0) === (to.order ?? 0));
+  if (i < 0 || j < 0) return [];
+  return all.slice(Math.min(i, j), Math.max(i, j) + 1);
+}
+
+/**
+ * The box nearest a point given in stage percentages, or null when the
+ * stage has no boxes. Dragging often starts/ends on empty image area
+ * between words; snapping to the nearest word (distance to the box
+ * rectangle, so a point inside a word is distance 0) keeps the drag
+ * forgiving instead of requiring pixel-perfect aim on a chip.
+ */
+export function nearestBox(boxes, xPct, yPct) {
+  let best = null;
+  let bestDist = Infinity;
+  for (const b of boxes ?? []) {
+    const dx = Math.max(b.left - xPct, 0, xPct - (b.left + b.width));
+    const dy = Math.max(b.top - yPct, 0, yPct - (b.top + b.height));
+    const dist = dx * dx + dy * dy;
+    if (dist < bestDist) { bestDist = dist; best = b; }
   }
-  if (mode === 'paragraph') {
-    return all.filter((b) => (b.paraId ?? 0) === (tapped.paraId ?? 0));
-  }
-  return [tapped];
+  return best;
 }
 
 const TERMINAL_END = /[।.!?…؟۔]["'”’)]?$/;
@@ -108,28 +132,34 @@ function joinWords(boxes) {
 }
 
 /**
- * Copyable text for a selection (boxes from selectionBoxes).
- * Word/line: words joined with spaces. Paragraph: lines in reading
- * order; a line that wraps mid-sentence joins the next with a space
- * so the sentence stays whole (as in the formatted text view), while
- * a line ending a sentence keeps a line break before the next one.
+ * Copyable text for an arbitrary selected range (boxes from
+ * rangeBoxes). Lines in reading order: a line that wraps mid-sentence
+ * joins the next with a space so the sentence stays whole (as in the
+ * formatted text view), a line ending a sentence keeps a line break,
+ * and crossing into a new paragraph keeps a blank line.
  */
-export function selectionText(boxes, mode) {
-  const sorted = [...(boxes ?? [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+export function selectionText(boxes) {
+  const sorted = byReadingOrder(boxes);
   if (!sorted.length) return '';
-  if (mode !== 'paragraph') return joinWords(sorted);
   const lines = [];
   for (const b of sorted) {
-    const id = b.lineId ?? 0;
-    if (!lines.length || lines[lines.length - 1].id !== id) lines.push({ id, boxes: [] });
+    const lineId = b.lineId ?? 0;
+    const paraId = b.paraId ?? 0;
+    const last = lines[lines.length - 1];
+    if (!last || last.lineId !== lineId || last.paraId !== paraId) {
+      lines.push({ lineId, paraId, boxes: [] });
+    }
     lines[lines.length - 1].boxes.push(b);
   }
   let out = '';
+  let prevPara = null;
   for (const line of lines) {
     const text = joinWords(line.boxes);
     if (!text) continue;
     if (!out) out = text;
+    else if (line.paraId !== prevPara) out += '\n\n' + text;
     else out += (TERMINAL_END.test(out) ? '\n' : ' ') + text;
+    prevPara = line.paraId;
   }
   return out;
 }

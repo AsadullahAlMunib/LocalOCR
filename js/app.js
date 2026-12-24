@@ -1,12 +1,12 @@
 import {
   formatOcrText, reconstructPdfText, detectGarbled, parsePageRange,
   findUnknownWords, lowConfidenceWords, wordsFromBlocks, toMarkdown,
-} from './text-utils.js?v=4';
-import { WORDLIST } from './wordlist.js?v=4';
-import { STRINGS, UI_LANGUAGES, DEFAULT_UI_LANGUAGE } from './i18n.js?v=4';
-import { rgbaToGray, grayToRgba, planScale, scoreOcrWords } from './preprocess.js?v=4';
-import { runOcrStrategy } from './ocr-strategy.js?v=4';
-import { toOverlayBoxes, overlayFontSize, selectionBoxes, selectionText } from './overlay.js?v=4';
+} from './text-utils.js?v=5';
+import { WORDLIST } from './wordlist.js?v=5';
+import { STRINGS, UI_LANGUAGES, DEFAULT_UI_LANGUAGE } from './i18n.js?v=5';
+import { rgbaToGray, grayToRgba, planScale, scoreOcrWords } from './preprocess.js?v=5';
+import { runOcrStrategy } from './ocr-strategy.js?v=5';
+import { toOverlayBoxes, overlayFontSize, rangeBoxes, nearestBox, selectionText } from './overlay.js?v=5';
 
 const PDFJS_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/build/pdf.min.mjs';
 const PDFJS_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/build/pdf.worker.min.mjs';
@@ -48,8 +48,8 @@ let progressCallback = null; // current recognize() progress sink
 let fixTarget = null;
 let resultSections = [];  // sections of the last run, incl. overlay data
 let resultView = 'overlay'; // 'overlay' | 'text'
-let selectMode = 'word';    // 'word' | 'line' | 'paragraph'
 let selectionValue = '';    // text of the current overlay selection
+let selectionAnchor = null; // { section, box } drag/shift-click anchor
 let overlayUrls = [];     // object URLs to revoke when results are replaced
 
 const personalDict = new Set((() => {
@@ -619,7 +619,8 @@ async function copyText(text, toastMessage) {
   if (toastMessage) showToast(toastMessage);
 }
 
-/* Lens-style overlay: one card per image / OCR'd PDF page, words tappable.
+/* Lens-style overlay: one card per image / OCR'd PDF page, words
+   drag-selectable like mouse text selection.
    Chips are percentage-positioned (js/overlay.js); font size follows the
    rendered box height via ResizeObserver so zoom stays readable. */
 const stageObservers = new WeakMap();
@@ -632,11 +633,19 @@ function fitOverlayFonts(stage) {
   }
 }
 
-/* Selection: in Word mode a tap copies the word (original behaviour);
-   in Line/Paragraph mode a tap selects the whole unit, highlights all
-   its chips together and shows the selection bar with a preview. */
+/* Free drag selection, like selecting text with a mouse: press
+   anywhere on the image and drag as far as you like; every word
+   between the start and the pointer, in reading order, highlights
+   live. A plain tap on a word copies just that word; a drag ends in
+   the sticky selection bar (preview + Copy + Clear); tapping empty
+   image area clears. Shift+click extends from the last anchor.
+   Pointer Events cover mouse, touch and pen with one code path.
+   Trade-off: the stage sets touch-action:none (css/style.css) so a
+   touch-drag selects instead of scrolling; the page still scrolls
+   from anywhere outside the image. Selection is per image/page. */
 function clearSelection() {
   selectionValue = '';
+  selectionAnchor = null;
   els.selectionBar.hidden = true;
   els.selectionPreview.textContent = '';
   for (const el of els.overlayList.querySelectorAll('.overlay-word.selected')) {
@@ -644,28 +653,100 @@ function clearSelection() {
   }
 }
 
-function selectUnit(section, box) {
-  const unit = selectionBoxes(section.overlay.boxes, box, selectMode);
-  const inUnit = new Set(unit);
+function showSelection(section, boxes, { bar = true } = {}) {
+  const inRange = new Set(boxes);
   for (const el of els.overlayList.querySelectorAll('.overlay-word')) {
-    el.classList.toggle('selected', inUnit.has(el._box));
+    el.classList.toggle('selected', inRange.has(el._box));
   }
-  selectionValue = selectionText(unit, selectMode);
+  selectionValue = selectionText(boxes);
   els.selectionPreview.textContent = selectionValue;
-  els.selectionBar.hidden = !selectionValue;
+  els.selectionBar.hidden = !bar || !selectionValue;
 }
 
-for (const btn of document.querySelectorAll('.select-btn')) {
-  btn.addEventListener('click', () => {
-    selectMode = btn.dataset.mode;
-    for (const b of document.querySelectorAll('.select-btn')) {
-      const active = b === btn;
-      b.classList.toggle('active', active);
-      b.setAttribute('aria-pressed', String(active));
+async function tapWord(section, box) {
+  selectionAnchor = { section, box };
+  showSelection(section, [box], { bar: false });
+  await copyText(box.text, t('wordCopied', { word: box.text }));
+}
+
+function attachDragSelection(stage, section) {
+  const boxes = section.overlay.boxes;
+  let drag = null; // { pointerId, anchor, current, startX, startY, moved, fromEmpty }
+  let suppressClickUntil = 0;
+
+  const boxAtEvent = (e) => {
+    const chip = e.target.closest?.('.overlay-word');
+    if (chip?._box) return { box: chip._box, fromEmpty: false };
+    // Empty image area: snap to the nearest word so a drag can start
+    // or end between words without pixel-perfect aim.
+    const r = stage.getBoundingClientRect();
+    const x = ((e.clientX - r.left) / r.width) * 100;
+    const y = ((e.clientY - r.top) / r.height) * 100;
+    return { box: nearestBox(boxes, x, y), fromEmpty: true };
+  };
+
+  stage.addEventListener('pointerdown', (e) => {
+    if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const { box, fromEmpty } = boxAtEvent(e);
+    if (!box) return;
+    e.preventDefault(); // no image drag, no native text selection
+    if (e.shiftKey && selectionAnchor?.section === section) {
+      showSelection(section, rangeBoxes(boxes, selectionAnchor.box, box));
+      suppressClickUntil = Date.now() + 400;
+      return;
     }
-    clearSelection();
+    drag = {
+      pointerId: e.pointerId, anchor: box, current: box,
+      startX: e.clientX, startY: e.clientY, moved: false, fromEmpty,
+    };
+    stage.setPointerCapture?.(e.pointerId);
+    if (!fromEmpty) showSelection(section, [box], { bar: false });
+  });
+
+  stage.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 6) {
+      drag.moved = true;
+    }
+    if (!drag.moved) return;
+    const { box } = boxAtEvent(e);
+    if (!box) return;
+    drag.current = box;
+    showSelection(section, rangeBoxes(boxes, drag.anchor, box));
+  });
+
+  const finish = async (e) => {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    const done = drag;
+    drag = null;
+    suppressClickUntil = Date.now() + 400;
+    if (!done.moved) {
+      // Plain tap: empty area clears, a word copies itself.
+      if (done.fromEmpty) clearSelection();
+      else await tapWord(section, done.anchor);
+      return;
+    }
+    selectionAnchor = { section, box: done.anchor };
+    showSelection(section, rangeBoxes(boxes, done.anchor, done.current));
+  };
+  stage.addEventListener('pointerup', finish);
+  stage.addEventListener('pointercancel', finish);
+
+  // Chips stay real buttons for keyboard users: Enter/Space fires a
+  // click with detail 0 (pointer taps are handled above and the
+  // follow-up click suppressed). Shift+click extends the range.
+  stage.addEventListener('click', async (e) => {
+    if (Date.now() < suppressClickUntil) return;
+    const chip = e.target.closest?.('.overlay-word');
+    if (!chip?._box) return;
+    if (e.shiftKey && selectionAnchor?.section === section) {
+      showSelection(section, rangeBoxes(boxes, selectionAnchor.box, chip._box));
+    } else if (e.detail === 0) {
+      await tapWord(section, chip._box);
+    }
   });
 }
+
 els.selectionCopy.addEventListener('click', async () => {
   if (selectionValue) await copyText(selectionValue, t('copied'));
 });
@@ -710,17 +791,9 @@ function renderOverlay() {
       b.style.height = `${box.height}%`;
       b.setAttribute('aria-label', box.text);
       b._box = box;
-      b.addEventListener('click', async () => {
-        if (selectMode === 'word') {
-          clearSelection();
-          b.classList.add('selected');
-          await copyText(box.text, t('wordCopied', { word: box.text }));
-        } else {
-          selectUnit(section, box);
-        }
-      });
       stage.append(b);
     }
+    attachDragSelection(stage, section);
     frame.append(stage);
 
     // Zoom: widen the stage inside its scrollable frame (100%..300%).
