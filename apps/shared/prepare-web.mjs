@@ -77,10 +77,11 @@ mkdirSync(join(vendor, 'tessdata'), { recursive: true });
 function unpackPackage(name, version) {
   const spec = `${name}@${version}`;
   console.log(`prepare-web: fetching ${spec}`);
+  // Windows: npm is a .cmd shim; Node refuses to spawn it without a shell.
   const out = execFileSync(
     process.platform === 'win32' ? 'npm.cmd' : 'npm',
     ['pack', spec, '--pack-destination', work, '--silent'],
-    { encoding: 'utf8' },
+    { encoding: 'utf8', shell: process.platform === 'win32' },
   );
   const tarball = join(work, out.trim().split('\n').pop().trim());
   const dir = join(work, name);
