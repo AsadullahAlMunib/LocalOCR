@@ -182,6 +182,108 @@ select, input[type="text"] {
    selection: touch-action:none makes a touch-drag on the image
    select words instead of scrolling (page scrolls from outside the
    image); cursor:text signals selectability to mouse users. */
+.overlay-card { margin-bottom: 22px; }
+.overlay-title {
+  font-weight: 700; margin: 0 0 8px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.overlay-frame {
+  overflow: auto;
+  border-radius: var(--radius);
+  background: var(--surface);
+  -webkit-overflow-scrolling: touch;
+}
+.overlay-stage {
+  position: relative;
+  width: 100%;
+  line-height: 0;
+  touch-action: none; /* touch-drag selects words, Lens-style */
+  cursor: text;
+  user-select: none; -webkit-user-select: none;
+}
+.overlay-stage img {
+  position: absolute; inset: 0;
+  display: block; width: 100%; height: 100%;
+  user-select: none; -webkit-user-select: none;
+  pointer-events: none;
+}
+/* Lens-like word chips: subtle translucent highlight over the word,
+   thin accent underline; selection is a clear accent fill. */
+.overlay-word {
+  position: absolute;
+  display: flex; align-items: center; justify-content: center;
+  padding: 0 2px;
+  border: none;
+  border-bottom: 2px solid rgba(15, 118, 110, .55);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, .55);
+  color: #111;
+  font: inherit; font-weight: 600; line-height: 1.15;
+  white-space: nowrap; overflow: hidden;
+  cursor: text;
+  unicode-bidi: plaintext;
+  transition: background .08s;
+}
+.overlay-word.low {
+  background: var(--warn-bg);
+  border-bottom-color: #d97706;
+}
+.overlay-word.selected {
+  background: rgba(15, 118, 110, .88);
+  color: #fff;
+  border-bottom-color: transparent;
+}
+@media (prefers-color-scheme: dark) {
+  .overlay-word { border-bottom-color: rgba(45, 212, 191, .6); }
+  .overlay-word.selected { background: rgba(45, 212, 191, .92); color: #04211d; }
+}
+/* Drag handles at the selection ends, like Lens / text selection. */
+.sel-handle {
+  position: absolute;
+  width: 22px; height: 22px;
+  margin: -4px 0 0 -11px;
+  border-radius: 50% 50% 50% 4px;
+  background: var(--accent);
+  border: 2px solid #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
+  cursor: grab;
+  touch-action: none;
+  z-index: 3;
+}
+.sel-handle.end { border-radius: 50% 50% 4px 50%; }
+.sel-handle[hidden] { display: none; }
+.overlay-tools {
+  display: flex; align-items: center; gap: 8px; margin-top: 8px;
+}
+.overlay-tools .spacer { flex: 1; }
+.zoom-btn {
+  width: 46px; height: 46px; flex: 0 0 auto;
+  border: 1px solid var(--border); border-radius: 50%;
+  background: var(--surface); color: var(--text);
+  font: inherit; font-size: 1.25rem; font-weight: 700;
+  cursor: pointer;
+}
+.zoom-btn:disabled { opacity: .4; cursor: not-allowed; }
+/* Sticky selection bar: preview + actions, sticks while scrolling. */
+.selection-bar {
+  position: sticky;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, .18);
+  padding: 12px;
+  margin-top: 14px;
+  z-index: 20;
+}
+.selection-preview {
+  margin: 0 0 10px;
+  max-height: 96px; overflow: auto;
+  white-space: pre-wrap; word-break: break-word;
+}
+.selection-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.selection-actions .btn { flex: 1 1 auto; min-height: 48px; padding: 10px 12px; }
+
 /* Review */
 #review { margin-top: 22px; }
 #review h3 { margin: 0 0 4px; }
@@ -232,4 +334,52 @@ dialog input { margin-top: 6px; }
 @media (min-width: 900px) {
   main, .app-header, footer { max-width: 800px; }
   .card { padding-top: 26px; }
+}
+
+/* --- Main-page polish: beautiful, minimal, any screen --- */
+.app-header { padding-top: clamp(20px, 5vw, 40px); }
+.logo {
+  background: linear-gradient(135deg, var(--accent), #0b4f4a);
+  box-shadow: 0 6px 18px rgba(15, 118, 110, .28);
+}
+h1 { font-size: clamp(1.4rem, 4.5vw, 1.9rem); }
+.tagline { font-size: clamp(.9rem, 2.6vw, 1rem); }
+.privacy-badge {
+  background: var(--accent-soft);
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  margin-top: 18px;
+}
+.card { border-top: 1px solid var(--border); margin-top: 10px; }
+.card:first-of-type { border-top: none; }
+.dropzone {
+  background: var(--surface);
+  padding: clamp(24px, 6vw, 44px) 16px;
+}
+.dropzone:hover, .dropzone:focus-visible, .dropzone.dragging {
+  background: var(--accent-soft);
+}
+.btn { transition: transform .08s, background .15s, border-color .15s; }
+.btn-primary { box-shadow: 0 6px 18px rgba(15, 118, 110, .22); }
+.btn:focus-visible, select:focus-visible, input:focus-visible,
+.view-btn:focus-visible, .zoom-btn:focus-visible, summary:focus-visible {
+  outline: 3px solid var(--accent-soft);
+  outline-offset: 2px;
+}
+#btn-start { width: 100%; }
+textarea#result {
+  width: 100%; font: inherit; line-height: 1.7;
+  color: var(--text); background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 14px 16px; resize: vertical;
+}
+@media (max-width: 400px) {
+  .btn-row { flex-direction: column; }
+  .selection-actions .btn { flex-basis: 42%; }
+}
+@media (min-width: 900px) {
+  main, .app-header, footer { max-width: 840px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; scroll-behavior: auto !important; }
 }
