@@ -270,3 +270,46 @@ platform. Thin wrappers package it without duplicating app code:
   GitHub-hosted runners (manual dispatch, or a `v*` tag to also attach
   them to a Release). Builds are unsigned — see `docs/BUILDING.md` for
   the install-time warnings that causes and the release-signing steps.
+- **In-app updates (Android + desktop):** `prepare-web.mjs` stamps
+  `js/build-info.js` in the bundled copy with the platform and the
+  version being built (release tag in CI, else root `package.json` —
+  the single source). On launch, and from a "Check for updates"
+  button, the app asks the GitHub Releases API for the latest release
+  and compares tags (`js/update.js`, pure and unit-tested). Android
+  is offered the APK asset matching its ABI (universal fallback) in
+  the system browser; desktop is sent to the release page. The
+  website never checks. Android `versionCode` is stamped from the
+  version in CI (`apps/android/patch-version.mjs`) and the debug
+  signing key is kept stable (repo secret, else Actions cache) so a
+  new APK installs over the old one — see `docs/BUILDING.md`.
+
+## Engine choice (researched, measured)
+
+The OCR engine is Tesseract.js with its default language data, which is
+integerized `tessdata_best` from jsDelivr (`@tesseract.js-data`), not
+`tessdata_fast`. Alternatives were evaluated for a 100%-local phone
+browser (GitHub Pages, no server):
+
+- **Float `tessdata_best`** — rejected by measurement: 7.5x the Bengali
+  download (10.3 MB vs 1.37 MB; 34.6 MB for three languages), slower,
+  and no accuracy gain on the sample set (97.62% vs 98.38% overall).
+- **`tessdata_fast`** — slightly ahead on synthetic samples (98.52%,
+  faster, 0.55 MB Bengali) but the synthetic set is saturated; switching
+  needs a real-page A/B first, not synthetic evidence.
+- **PaddleOCR PP-OCR** — no Bengali recognizer in any version (Arabic
+  exists); Bengali only in a ~0.9B vision-language model. Not feasible.
+- **Surya** — Bengali+Arabic, but a 650M+ VLM (~1.4 GB). Not feasible
+  on a phone browser.
+- **EasyOCR** — Bengali+Arabic, but ONNX recognizers are ~205 MB per
+  script. Not feasible as-is.
+- **TrOCR** — English-only official checkpoints, line-level. Rejected.
+- **Python/Pyodide** — changes none of the above; the models, not the
+  language, are the constraint.
+
+So quality work stays on the Tesseract path: preprocessing, retry
+strategy, and dictionary-guided correction suggestions (never silent).
+The realistic ceiling is near-clean modern print, with old-print errors
+surfaced in the review list — not cloud-ML (Google Lens) parity.
+Next candidates, ranked: a larger lazy-loaded Bangla wordlist for
+corrections, a real-page test set for fast-vs-current A/B, and
+old-print preprocessing / low-confidence line re-OCR.
