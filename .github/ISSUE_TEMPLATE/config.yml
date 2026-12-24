@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Live demo
+    url: https://asadullahalmunib.github.io/LocalOCR/
+    about: Try LocalOCR in your browser before reporting an issue.
+  - name: Contributing guide
+    url: https://github.com/AsadullahAlMunib/LocalOCR/blob/main/CONTRIBUTING.md
+    about: Setup, code style, i18n rules and the pull request process.
