@@ -47,6 +47,13 @@ export function toOverlayBoxes(words, geometry, lowThreshold = 75) {
       confidence: Math.round(confidence),
       low: confidence < lowThreshold,
       left, top, width: boxWidth, height: boxHeight,
+      // Structure identity from wordsFromBlocks, for line/paragraph
+      // selection. Older word lists without it fall back to one
+      // implicit line/paragraph in array order.
+      blockId: w.blockId ?? 0,
+      paraId: w.paraId ?? 0,
+      lineId: w.lineId ?? 0,
+      order: typeof w.order === 'number' ? w.order : boxes.length,
     });
   }
   return boxes;
@@ -64,4 +71,65 @@ function clampPct(v) {
 export function overlayFontSize(boxHeightPx) {
   if (!boxHeightPx || boxHeightPx <= 0) return 12;
   return Math.round(Math.max(9, Math.min(30, boxHeightPx * 0.82)) * 10) / 10;
+}
+
+/* ------------------------------------------------------------------ */
+/* Selection: word / line / paragraph                                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The boxes that form one selectable unit around `tapped`, in reading
+ * order. mode: 'word' | 'line' | 'paragraph'. Reading order is the
+ * order Tesseract emitted the words (`order`), never x-position, so
+ * Arabic lines copy right-to-left as read.
+ */
+export function selectionBoxes(boxes, tapped, mode) {
+  const all = [...(boxes ?? [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  if (!tapped || mode === 'word') return tapped ? [tapped] : [];
+  if (mode === 'line') {
+    return all.filter((b) => (b.lineId ?? 0) === (tapped.lineId ?? 0));
+  }
+  if (mode === 'paragraph') {
+    return all.filter((b) => (b.paraId ?? 0) === (tapped.paraId ?? 0));
+  }
+  return [tapped];
+}
+
+const TERMINAL_END = /[।.!?…؟۔]["'”’)]?$/;
+
+/** Join one line's words with spaces, punctuation hugging its word. */
+function joinWords(boxes) {
+  return boxes.map((b) => b.text).join(' ')
+    .replace(/ +([।.,!?;:%،؟؛])/g, '$1')
+    .replace(/([(\[{“‘]) +/g, '$1')
+    .replace(/ +([)\]}”’])/g, '$1')
+    .replace(/।(?=[\u0980-\u09FFA-Za-z])/g, '। ')
+    .trim();
+}
+
+/**
+ * Copyable text for a selection (boxes from selectionBoxes).
+ * Word/line: words joined with spaces. Paragraph: lines in reading
+ * order; a line that wraps mid-sentence joins the next with a space
+ * so the sentence stays whole (as in the formatted text view), while
+ * a line ending a sentence keeps a line break before the next one.
+ */
+export function selectionText(boxes, mode) {
+  const sorted = [...(boxes ?? [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  if (!sorted.length) return '';
+  if (mode !== 'paragraph') return joinWords(sorted);
+  const lines = [];
+  for (const b of sorted) {
+    const id = b.lineId ?? 0;
+    if (!lines.length || lines[lines.length - 1].id !== id) lines.push({ id, boxes: [] });
+    lines[lines.length - 1].boxes.push(b);
+  }
+  let out = '';
+  for (const line of lines) {
+    const text = joinWords(line.boxes);
+    if (!text) continue;
+    if (!out) out = text;
+    else out += (TERMINAL_END.test(out) ? '\n' : ' ') + text;
+  }
+  return out;
 }

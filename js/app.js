@@ -1,12 +1,12 @@
 import {
   formatOcrText, reconstructPdfText, detectGarbled, parsePageRange,
   findUnknownWords, lowConfidenceWords, wordsFromBlocks, toMarkdown,
-} from './text-utils.js?v=3';
-import { WORDLIST } from './wordlist.js?v=3';
-import { STRINGS, UI_LANGUAGES, DEFAULT_UI_LANGUAGE } from './i18n.js';
-import { rgbaToGray, grayToRgba, planScale, scoreOcrWords } from './preprocess.js?v=3';
-import { runOcrStrategy } from './ocr-strategy.js?v=3';
-import { toOverlayBoxes, overlayFontSize } from './overlay.js?v=3';
+} from './text-utils.js?v=4';
+import { WORDLIST } from './wordlist.js?v=4';
+import { STRINGS, UI_LANGUAGES, DEFAULT_UI_LANGUAGE } from './i18n.js?v=4';
+import { rgbaToGray, grayToRgba, planScale, scoreOcrWords } from './preprocess.js?v=4';
+import { runOcrStrategy } from './ocr-strategy.js?v=4';
+import { toOverlayBoxes, overlayFontSize, selectionBoxes, selectionText } from './overlay.js?v=4';
 
 const PDFJS_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/build/pdf.min.mjs';
 const PDFJS_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/build/pdf.worker.min.mjs';
@@ -30,6 +30,9 @@ const els = {
   overlayView: $('overlay-view'), overlayList: $('overlay-list'),
   textView: $('text-view'),
   viewOverlayBtn: $('view-overlay-btn'), viewTextBtn: $('view-text-btn'),
+  selectionBar: $('selection-bar'), selectionPreview: $('selection-preview'),
+  selectionCopy: $('selection-copy'), selectionClear: $('selection-clear'),
+  btnSelectAll: $('btn-select-all'),
   toast: $('toast'),
 };
 
@@ -45,6 +48,8 @@ let progressCallback = null; // current recognize() progress sink
 let fixTarget = null;
 let resultSections = [];  // sections of the last run, incl. overlay data
 let resultView = 'overlay'; // 'overlay' | 'text'
+let selectMode = 'word';    // 'word' | 'line' | 'paragraph'
+let selectionValue = '';    // text of the current overlay selection
 let overlayUrls = [];     // object URLs to revoke when results are replaced
 
 const personalDict = new Set((() => {
@@ -627,7 +632,51 @@ function fitOverlayFonts(stage) {
   }
 }
 
+/* Selection: in Word mode a tap copies the word (original behaviour);
+   in Line/Paragraph mode a tap selects the whole unit, highlights all
+   its chips together and shows the selection bar with a preview. */
+function clearSelection() {
+  selectionValue = '';
+  els.selectionBar.hidden = true;
+  els.selectionPreview.textContent = '';
+  for (const el of els.overlayList.querySelectorAll('.overlay-word.selected')) {
+    el.classList.remove('selected');
+  }
+}
+
+function selectUnit(section, box) {
+  const unit = selectionBoxes(section.overlay.boxes, box, selectMode);
+  const inUnit = new Set(unit);
+  for (const el of els.overlayList.querySelectorAll('.overlay-word')) {
+    el.classList.toggle('selected', inUnit.has(el._box));
+  }
+  selectionValue = selectionText(unit, selectMode);
+  els.selectionPreview.textContent = selectionValue;
+  els.selectionBar.hidden = !selectionValue;
+}
+
+for (const btn of document.querySelectorAll('.select-btn')) {
+  btn.addEventListener('click', () => {
+    selectMode = btn.dataset.mode;
+    for (const b of document.querySelectorAll('.select-btn')) {
+      const active = b === btn;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', String(active));
+    }
+    clearSelection();
+  });
+}
+els.selectionCopy.addEventListener('click', async () => {
+  if (selectionValue) await copyText(selectionValue, t('copied'));
+});
+els.selectionClear.addEventListener('click', clearSelection);
+els.btnSelectAll.addEventListener('click', () => {
+  els.result.focus();
+  els.result.select();
+});
+
 function renderOverlay() {
+  clearSelection();
   els.overlayList.innerHTML = '';
   const withOverlay = resultSections.filter((s) => s.overlay?.boxes?.length);
   for (const section of withOverlay) {
@@ -660,12 +709,15 @@ function renderOverlay() {
       b.style.width = `${box.width}%`;
       b.style.height = `${box.height}%`;
       b.setAttribute('aria-label', box.text);
+      b._box = box;
       b.addEventListener('click', async () => {
-        for (const el of els.overlayList.querySelectorAll('.overlay-word.selected')) {
-          el.classList.remove('selected');
+        if (selectMode === 'word') {
+          clearSelection();
+          b.classList.add('selected');
+          await copyText(box.text, t('wordCopied', { word: box.text }));
+        } else {
+          selectUnit(section, box);
         }
-        b.classList.add('selected');
-        await copyText(box.text, t('wordCopied', { word: box.text }));
       });
       stage.append(b);
     }

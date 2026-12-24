@@ -399,9 +399,16 @@ export function lowConfidenceWords(words, threshold = 75) {
   return [...byWord.values()].sort((a, b) => a.confidence - b.confidence);
 }
 
-/** Flatten tesseract.js v5 blocks output into a flat word list. */
+/**
+ * Flatten tesseract.js v5 blocks output into a flat word list.
+ * Each word also carries its block/paragraph/line identity and its
+ * reading-order index, so the overlay can select a whole line or
+ * paragraph and copy it in the order Tesseract read it (for Arabic
+ * that is right-to-left reading order, not left-to-right position).
+ */
 export function wordsFromBlocks(blocks) {
   const words = [];
+  let blockId = 0, paraId = 0, lineId = 0;
   for (const block of blocks ?? []) {
     for (const para of block.paragraphs ?? []) {
       for (const line of para.lines ?? []) {
@@ -412,10 +419,15 @@ export function wordsFromBlocks(blocks) {
             // Pixel box in the prepared image; the overlay view maps it
             // onto the displayed image (see js/overlay.js).
             bbox: w.bbox ? { x0: w.bbox.x0, y0: w.bbox.y0, x1: w.bbox.x1, y1: w.bbox.y1 } : null,
+            blockId, paraId, lineId,
+            order: words.length,
           });
         }
+        lineId++;
       }
+      paraId++;
     }
+    blockId++;
   }
   return words;
 }
