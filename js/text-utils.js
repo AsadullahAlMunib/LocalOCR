@@ -36,6 +36,11 @@ export function tidyPunctuation(text) {
   t = t.replace(/।(?=[\u0980-\u09FFA-Za-z])/g, '। ');
   // "|" misread as danda, only in a clearly Bengali context
   t = t.replace(/([\u0980-\u09FF])\s*\|(?=\s|$)/gm, '$1।');
+  t = t.replace(/।\s*\|\s*/g, '। ');
+  t = t.replace(/([\u0980-\u09FF)%.])\s+\|\s+(?=[\u0980-\u09FF])/g, '$1। ');
+  // Tesseract's Bengali model often emits U+09F7 for the danda; in modern
+  // Bangla prose that codepoint is not used for anything else.
+  t = t.replace(/\u09F7/g, '।');
   t = t.replace(/([A-Za-z])\s+([.,!?;:])/g, '$1$2');
   return t;
 }

@@ -4,6 +4,8 @@ import {
 } from './text-utils.js';
 import { WORDLIST } from './wordlist.js';
 import { STRINGS, UI_LANGUAGES, DEFAULT_UI_LANGUAGE } from './i18n.js';
+import { rgbaToGray, grayToRgba, planScale, scoreOcrWords } from './preprocess.js';
+import { runOcrStrategy } from './ocr-strategy.js';
 
 const PDFJS_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/build/pdf.min.mjs';
 const PDFJS_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/build/pdf.worker.min.mjs';
@@ -37,10 +39,13 @@ let collectedWords = [];  // tesseract words with confidence, for review
 let progressCallback = null; // current recognize() progress sink
 let fixTarget = null;
 
-const personalDict = new Set(JSON.parse(localStorage.getItem(PERSONAL_KEY) ?? '[]'));
+const personalDict = new Set((() => {
+  try { return JSON.parse(localStorage.getItem(PERSONAL_KEY) ?? '[]'); }
+  catch { return []; } // corrupted storage must not break startup
+})());
 const savePersonal = () => localStorage.setItem(PERSONAL_KEY, JSON.stringify([...personalDict]));
 
-/* ----------------- interface language (i18n) ----------------- */
+/* ---------------- interface language (i18n) ---------------- */
 
 // Interface language is separate from the OCR text language (langSelect).
 // Default is English; the choice is remembered on this device.
@@ -84,15 +89,21 @@ els.uiLangSelect.addEventListener('change', () => applyLanguage(els.uiLangSelect
 
 /* ---------------- file queue ---------------- */
 
+const MAX_FILE_BYTES = 100 * 1024 * 1024;
+
 function kindOf(file) {
-  if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) return 'pdf';
-  if (file.type.startsWith('image/')) return 'image';
+  if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name ?? '')) return 'pdf';
+  if (file.type?.startsWith('image/')) return 'image';
+  // Some Android pickers hand over images with an empty MIME type.
+  if (/\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i.test(file.name ?? '')) return 'image';
   return null;
 }
 
 function addFiles(fileList) {
-  let added = 0, skipped = 0;
+  let added = 0, skipped = 0, empty = 0, tooLarge = 0;
   for (const file of fileList) {
+    if (!file.size) { empty++; continue; }
+    if (file.size > MAX_FILE_BYTES) { tooLarge++; continue; }
     const kind = kindOf(file);
     if (!kind) { skipped++; continue; }
     queue.push({
@@ -105,6 +116,8 @@ function addFiles(fileList) {
   renderQueue();
   if (added) setStatus(t('filesAdded', { n: added }), 'ok');
   if (skipped) setStatus(t('filesSkipped', { n: skipped }), 'error');
+  if (empty) setStatus(t('filesEmpty', { n: empty }), 'error');
+  if (tooLarge) setStatus(t('filesTooLarge', { n: tooLarge }), 'error');
 }
 
 function renderQueue() {
@@ -170,28 +183,26 @@ function setProgress(fraction, text) {
   if (text) els.progressText.textContent = text;
 }
 
-/* ---------------- image preprocessing ---------------- */
+/* ---------------- image preprocessing + OCR ----------------
+   Pixel work lives in js/preprocess.js and the attempt/retry policy in
+   js/ocr-strategy.js, shared with the Node accuracy benchmark so the
+   measured numbers match what runs here. */
 
-/**
- * Draw a bitmap/canvas to a canvas, optionally upscaling small images,
- * converting to grayscale with contrast stretch, and/or Otsu thresholding.
- * Returns a PNG Blob ready for Tesseract.
- */
-async function preprocessToBlob(source, srcW, srcH) {
-  const clean = els.optClean.checked;
-  const threshold = els.optThreshold.checked;
-  if (!clean && !threshold) return null; // caller uses the original
+function canvasToGray(canvas) {
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  return {
+    gray: rgbaToGray(img.data, canvas.width, canvas.height),
+    width: canvas.width,
+    height: canvas.height,
+  };
+}
 
-  // Upscale small images (OCR likes ~2000px wide), cap huge ones for memory.
-  let scale = 1;
-  if (srcW < 1600) scale = Math.min(3, 1600 / srcW);
-  const maxPixels = 14_000_000;
-  if (srcW * scale * srcH * scale > maxPixels) {
-    scale = Math.sqrt(maxPixels / (srcW * srcH));
-  }
+/** Draw a bitmap/canvas at the planned OCR scale and return grayscale. */
+function sourceToGray(source, srcW, srcH) {
+  const scale = planScale(srcW, srcH);
   const w = Math.max(1, Math.round(srcW * scale));
   const h = Math.max(1, Math.round(srcH * scale));
-
   const canvas = document.createElement('canvas');
   canvas.width = w; canvas.height = h;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -200,57 +211,26 @@ async function preprocessToBlob(source, srcW, srcH) {
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(source, 0, 0, w, h);
+  return canvasToGray(canvas);
+}
 
-  const img = ctx.getImageData(0, 0, w, h);
-  const d = img.data;
-  const gray = new Uint8ClampedArray(w * h);
-  const hist = new Array(256).fill(0);
-  for (let i = 0, p = 0; i < d.length; i += 4, p++) {
-    const g = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) | 0;
-    gray[p] = g;
-    hist[g]++;
-  }
-
-  if (clean) {
-    // Contrast stretch between the 1st and 99th percentile.
-    const total = w * h;
-    let lo = 0, hi = 255, acc = 0;
-    for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc >= total * 0.01) { lo = i; break; } }
-    acc = 0;
-    for (let i = 255; i >= 0; i--) { acc += hist[i]; if (acc >= total * 0.01) { hi = i; break; } }
-    if (hi > lo + 10) {
-      const factor = 255 / (hi - lo);
-      for (let p = 0; p < gray.length; p++) {
-        gray[p] = Math.max(0, Math.min(255, (gray[p] - lo) * factor));
-      }
-    }
-  }
-
-  if (threshold) {
-    // Otsu's method.
-    const total = w * h;
-    let sum = 0;
-    for (let i = 0; i < 256; i++) sum += i * hist[i];
-    let sumB = 0, wB = 0, maxVar = -1, cut = 127;
-    for (let i = 0; i < 256; i++) {
-      wB += hist[i];
-      if (!wB) continue;
-      const wF = total - wB;
-      if (!wF) break;
-      sumB += i * hist[i];
-      const mB = sumB / wB, mF = (sum - sumB) / wF;
-      const between = wB * wF * (mB - mF) * (mB - mF);
-      if (between > maxVar) { maxVar = between; cut = i; }
-    }
-    for (let p = 0; p < gray.length; p++) gray[p] = gray[p] > cut ? 255 : 0;
-  }
-
-  for (let i = 0, p = 0; i < d.length; i += 4, p++) {
-    d[i] = d[i + 1] = d[i + 2] = gray[p];
-    d[i + 3] = 255;
-  }
+/**
+ * Encode preprocessed grayscale for Tesseract. JPEG quality 92 measured
+ * the same accuracy as PNG on the sample sets and encodes ~8x faster,
+ * which matters on a phone.
+ */
+async function grayToBlob({ gray, width, height }) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width; canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(width, height);
+  grayToRgba(gray, img.data);
   ctx.putImageData(img, 0, 0);
-  return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  const blob = await new Promise((resolve) =>
+    canvas.toBlob(resolve, 'image/jpeg', 0.92));
+  canvas.width = canvas.height = 0; // free memory before OCR
+  if (!blob) throw new Error(t('imageEncodeFailed'));
+  return blob;
 }
 
 /* ---------------- OCR worker ---------------- */
@@ -275,22 +255,70 @@ async function getWorker() {
   return worker;
 }
 
-async function ocrBlob(blob, onProgress) {
+async function recognizeBlob(blob, onProgress) {
   progressCallback = onProgress;
   const w = await getWorker();
+  // Reset parameters before every recognition. Measured: a reused
+  // Tesseract worker's adaptive classifier drifts across images/pages
+  // and later reads degrade badly (two-column page 100% -> 43%, vocalised
+  // Arabic 89% -> 13% in the harness); setParameters reinitialises it.
+  await w.setParameters({
+    tessedit_pageseg_mode: '3',
+    preserve_interword_spaces: '0',
+    user_defined_dpi: '0',
+  });
   const { data } = await w.recognize(blob, {}, { text: true, blocks: true });
-  collectedWords.push(...wordsFromBlocks(data.blocks));
-  return formatOcrText(data.text ?? '');
+  const words = wordsFromBlocks(data.blocks);
+  return {
+    text: formatOcrText(data.text ?? ''),
+    words,
+    score: scoreOcrWords(words),
+  };
+}
+
+/**
+ * OCR one grayscale image through the shared strategy: clean-up,
+ * deskew, sideways/upside-down handling and a confidence-based retry
+ * when the first pass reads weakly (all part of the clean-up option).
+ * Only the winning attempt's words go to the review list.
+ */
+async function ocrGray(gray, width, height, onProgress) {
+  const clean = els.optClean.checked;
+  const threshold = els.optThreshold.checked ? 'otsu' : 'none';
+  const res = await runOcrStrategy(gray, width, height, { clean, threshold },
+    async (prepared) => recognizeBlob(await grayToBlob(prepared), onProgress),
+    {
+      beforeAttempt: () => {
+        if (cancelled) throw new Error(t('stopped'));
+      },
+    });
+  collectedWords.push(...res.words);
+  return res.text;
 }
 
 async function ocrImageFile(file, onProgress) {
-  let blob = null;
+  const clean = els.optClean.checked;
+  const threshold = els.optThreshold.checked;
+  if (!clean && !threshold) {
+    // User asked for the image exactly as-is: no preprocessing at all.
+    const res = await recognizeBlob(file, onProgress);
+    collectedWords.push(...res.words);
+    return res.text;
+  }
+  let bitmap;
   try {
-    const bitmap = await createImageBitmap(file);
-    blob = await preprocessToBlob(bitmap, bitmap.width, bitmap.height);
+    // Respect EXIF orientation so portrait phone photos are not sideways.
+    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+      .catch(() => createImageBitmap(file));
+  } catch {
+    throw new Error(t('imageDecodeFailed', { name: file.name }));
+  }
+  try {
+    const { gray, width, height } = sourceToGray(bitmap, bitmap.width, bitmap.height);
+    return await ocrGray(gray, width, height, onProgress);
+  } finally {
     bitmap.close?.();
-  } catch { /* fall through with original file */ }
-  return ocrBlob(blob ?? file, onProgress);
+  }
 }
 
 /* ---------------- PDF ---------------- */
@@ -319,10 +347,9 @@ async function ocrPdfPage(page, onProgress) {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   await page.render({ canvasContext: ctx, viewport }).promise;
 
-  let blob = await preprocessToBlob(canvas, canvas.width, canvas.height);
-  if (!blob) blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
+  const { gray, width, height } = canvasToGray(canvas);
   canvas.width = canvas.height = 0; // free memory before OCR
-  return ocrBlob(blob, onProgress);
+  return ocrGray(gray, width, height, onProgress);
 }
 
 /**
@@ -333,64 +360,74 @@ async function ocrPdfPage(page, onProgress) {
 async function processPdf(file, report) {
   const pdfjs = await getPdfjs();
   const data = new Uint8Array(await file.arrayBuffer());
-  const pdf = await pdfjs.getDocument({
-    data,
-    cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/cmaps/',
-    cMapPacked: true,
-    standardFontDataUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/standard_fonts/',
-  }).promise;
+  let pdf;
+  try {
+    pdf = await pdfjs.getDocument({
+      data,
+      cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/cmaps/',
+      cMapPacked: true,
+      standardFontDataUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/standard_fonts/',
+    }).promise;
+  } catch (err) {
+    if (err?.name === 'PasswordException') {
+      throw new Error(t('pdfPassword', { name: file.name }));
+    }
+    throw new Error(t('pdfOpenFailed', { name: file.name }));
+  }
   const pages = parsePageRange(els.pageRange.value, pdf.numPages);
   const mode = els.pdfMode.value;
   const sections = [];
   let textPages = 0, ocrPages = 0, garbledPages = 0;
+  try {
+    for (let i = 0; i < pages.length; i++) {
+      if (cancelled) break;
+      const pageNo = pages[i];
+      const page = await pdf.getPage(pageNo);
+      const label = t('pageLabel', { name: file.name, page: pageNo, total: pdf.numPages });
+      let text = '';
+      let source = 'ocr';
 
-  for (let i = 0; i < pages.length; i++) {
-    if (cancelled) break;
-    const pageNo = pages[i];
-    const page = await pdf.getPage(pageNo);
-    const label = t('pageLabel', { name: file.name, page: pageNo, total: pdf.numPages });
-    let text = '';
-    let source = 'ocr';
-
-    if (mode !== 'ocr') {
-      const content = await page.getTextContent();
-      const extracted = reconstructPdfText(content.items);
-      const usable = extracted.replace(/\s/g, '').length >= 20;
-      if (usable && !detectGarbled(extracted).garbled) {
-        text = extracted;
-        source = 'text';
-        textPages++;
-        report((i + 1) / pages.length, t('pdfTextExact', { label }));
-      } else if (usable && mode === 'text') {
-        text = extracted; // user forced text-only; keep even if garbled
-        source = 'text';
-        textPages++;
-        report((i + 1) / pages.length, t('pdfTextGarbledWarn', { label }));
-      } else if (usable) {
-        garbledPages++;
-        report(i / pages.length, t('pdfGarbledOcr', { label }));
+      if (mode !== 'ocr') {
+        const content = await page.getTextContent();
+        const extracted = reconstructPdfText(content.items);
+        const usable = extracted.replace(/\s/g, '').length >= 20;
+        if (usable && !detectGarbled(extracted).garbled) {
+          text = extracted;
+          source = 'text';
+          textPages++;
+          report((i + 1) / pages.length, t('pdfTextExact', { label }));
+        } else if (usable && mode === 'text') {
+          text = extracted; // user forced text-only; keep even if garbled
+          source = 'text';
+          textPages++;
+          report((i + 1) / pages.length, t('pdfTextGarbledWarn', { label }));
+        } else if (usable) {
+          garbledPages++;
+          report(i / pages.length, t('pdfGarbledOcr', { label }));
+        }
       }
-    }
 
-    if (!text && mode !== 'text') {
-      text = await ocrPdfPage(page, (p) =>
-        report((i + p) / pages.length, t('pdfOcrProgress', { label, pct: Math.round(p * 100) })));
-      source = 'ocr';
-      ocrPages++;
-    }
-    if (!text && mode === 'text') {
-      text = t('noTextLayer');
-      source = 'none';
-    }
+      if (!text && mode !== 'text') {
+        text = await ocrPdfPage(page, (p) =>
+          report((i + p) / pages.length, t('pdfOcrProgress', { label, pct: Math.round(p * 100) })));
+        source = 'ocr';
+        ocrPages++;
+      }
+      if (!text && mode === 'text') {
+        text = t('noTextLayer');
+        source = 'none';
+      }
 
-    sections.push({
-      title: pdf.numPages > 1 ? t('pageTitle', { page: pageNo }) : null,
-      text: text || t('noTextFound'),
-      source,
-    });
-    page.cleanup();
+      sections.push({
+        title: pdf.numPages > 1 ? t('pageTitle', { page: pageNo }) : null,
+        text: text || t('noTextFound'),
+        source,
+      });
+      page.cleanup();
+    }
+  } finally {
+    await pdf.destroy().catch(() => {});
   }
-  await pdf.destroy().catch(() => {});
   return { sections, textPages, ocrPages, garbledPages, totalPages: pdf.numPages };
 }
 
@@ -420,21 +457,32 @@ els.btnStart.addEventListener('click', async () => {
       const item = queue[fi];
       const fileFrac = (inner) => (fi + inner) / queue.length;
 
-      if (item.kind === 'image') {
-        setProgress(fileFrac(0), t('imageOcr', { name: item.file.name }));
-        const text = await ocrImageFile(item.file, (p) =>
-          setProgress(fileFrac(p), t('imageOcrProgress', { name: item.file.name, pct: Math.round(p * 100) })));
+      try {
+        if (item.kind === 'image') {
+          setProgress(fileFrac(0), t('imageOcr', { name: item.file.name }));
+          const text = await ocrImageFile(item.file, (p) =>
+            setProgress(fileFrac(p), t('imageOcrProgress', { name: item.file.name, pct: Math.round(p * 100) })));
+          outSections.push({
+            title: queue.length > 1 ? item.file.name : null,
+            text: text || t('noTextFoundImage'),
+          });
+        } else {
+          const res = await processPdf(item.file, (inner, label) => setProgress(fileFrac(inner), label));
+          if (queue.length > 1) outSections.push({ title: item.file.name, text: '' });
+          outSections.push(...res.sections);
+          if (res.textPages) notes.push(t('noteTextPages', { n: res.textPages }));
+          if (res.ocrPages) notes.push(t('noteOcrPages', { n: res.ocrPages }));
+          if (res.garbledPages) notes.push(t('noteGarbledPages', { n: res.garbledPages }));
+        }
+      } catch (err) {
+        if (cancelled) throw err;
+        // One corrupt/unsupported file must not lose the whole batch.
+        console.error(err);
         outSections.push({
           title: queue.length > 1 ? item.file.name : null,
-          text: text || t('noTextFoundImage'),
+          text: t('fileFailed', { name: item.file.name, message: err?.message ?? err }),
         });
-      } else {
-        const res = await processPdf(item.file, (inner, label) => setProgress(fileFrac(inner), label));
-        if (queue.length > 1) outSections.push({ title: item.file.name, text: '' });
-        outSections.push(...res.sections);
-        if (res.textPages) notes.push(t('noteTextPages', { n: res.textPages }));
-        if (res.ocrPages) notes.push(t('noteOcrPages', { n: res.ocrPages }));
-        if (res.garbledPages) notes.push(t('noteGarbledPages', { n: res.garbledPages }));
+        notes.push(t('noteFileFailed', { name: item.file.name }));
       }
       setProgress(fileFrac(1), t('fileDone', { name: item.file.name }));
     }
