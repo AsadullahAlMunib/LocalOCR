@@ -1,6 +1,6 @@
 {
   "name": "local-ocr",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Fully local Bangla, English and Arabic OCR in the browser — extract formatted text from images and PDFs (text-based and scanned) with no server and no uploads",
   "homepage": "https://asadullahalmunib.github.io/LocalOCR/",
   "repository": {
