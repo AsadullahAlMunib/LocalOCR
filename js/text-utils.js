@@ -19,9 +19,10 @@ export function normalizeSpaces(text) {
 
 /**
  * Safe punctuation tidy-ups only. Never rewrites a word.
- * - removes space before । . , ? ! ; : %
- * - ensures a space after । when a letter follows directly
- * - a "|" that Tesseract often produces instead of the Bangla danda ।,
+ * - removes space before sentence punctuation (. , ? ! ; : % and the
+ *   Bangla danda / Arabic comma and question mark)
+ * - ensures a space after a danda when a letter follows directly
+ * - a "|" that Tesseract often produces instead of the Bangla danda,
  *   when it sits right after Bengali text at a sentence end, becomes ।
  */
 export function tidyPunctuation(text) {
@@ -31,7 +32,7 @@ export function tidyPunctuation(text) {
   t = t.replace(/([،؟؛])(?=[\u0600-\u06FF])/g, '$1 ');
   t = t.replace(/([(\[{“‘]) +/g, '$1');
   t = t.replace(/ +([)\]}”’])/g, '$1');
-  // danda stuck to the next word: "করল।তারপর" -> "করল। তারপর"
+  // danda stuck to the next word gets a space after it
   t = t.replace(/।(?=[\u0980-\u09FFA-Za-z])/g, '। ');
   // "|" misread as danda, only in a clearly Bengali context
   t = t.replace(/([\u0980-\u09FF])\s*\|(?=\s|$)/gm, '$1।');
@@ -63,7 +64,7 @@ function looksLikeHeading(line, nextLine) {
   // A short line followed by a clearly longer body line reads as a heading.
   if (nextLine && nextLine.trim().length > s.length * 1.6) return true;
   // Short line ending with a colon is usually a label/heading.
-  if (s.endsWith(':') || s.endsWith('ঃ')) return true;
+  if (s.endsWith(':') || s.endsWith('\u0983')) return true; // colon or Bangla visarga
   return false;
 }
 
@@ -234,8 +235,9 @@ export function reconstructPdfText(items, { markdownHeadings = false } = {}) {
 }
 
 
-/** Rough Arabic plausibility: definite article ال at word starts, ة at word
- *  ends, common function words. Used to detect visual-order (reversed)
+/** Rough Arabic plausibility: the definite article (al-) at word starts,
+ *  ta marbuta at word ends, common function words. Used to detect
+ *  visual-order (reversed)
  *  Arabic text layers, which some PDF producers emit. */
 function arabicScore(text) {
   let score = 0;
@@ -311,7 +313,7 @@ export function detectGarbled(text) {
     if (weirdRatio > 0.18) reasons.push(`mixed-case words ${(weirdRatio * 100).toFixed(0)}%`);
   }
 
-  // Real Bangla has plenty of vowel signs (া ি ী ু ূ ৃ ে ৈ ো ৌ ং ঃ ঁ).
+  // Real Bangla has plenty of vowel signs and other combining marks.
   const bengali = (t.match(/[\u0980-\u09FF]/g) ?? []).length;
   if (bengali > 40) {
     const signs = (t.match(/[\u0981-\u0983\u09BC\u09BE-\u09C4\u09C7\u09C8\u09CB\u09CC\u09CD\u09D7]/g) ?? []).length;
@@ -361,8 +363,8 @@ export function findUnknownWords(text, wordSet, personalSet = new Set()) {
       ? raw.replace(/[\u064B-\u0652\u0670\u0640]/g, '')
       : BENGALI_RE.test(raw) ? raw : raw.toLowerCase();
     if (wordSet.has(key) || personalSet.has(key)) continue;
-    // Arabic attaches prefixes (ال، و، بال، لل…): accept if a stripped form
-    // is in the wordlist, e.g. العلم -> علم, والكتاب -> كتاب.
+    // Arabic attaches prefixes (the article, conjunctions, prepositions):
+    // accept if a prefix-stripped form is in the wordlist.
     if (ARABIC_RE.test(raw)) {
       const variants = [key.replace(/^[وف]/, ''), key.replace(/^(وال|فال|بال|كال|لل|ال)/, ''),
         key.replace(/^[وف]/, '').replace(/^ال/, '')];
