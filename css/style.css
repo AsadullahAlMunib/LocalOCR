@@ -178,105 +178,10 @@ select, input[type="text"] {
 /* Lens-style overlay: image with tappable words on top.
    The stage keeps the image's aspect ratio; word chips are positioned by
    percentage (see js/overlay.js), so they track the image at any size.
-   Zoom widens the stage inside a scrollable frame. */
-/* Selection mode pills: word / line / paragraph */
-.select-toggle {
-  display: flex; gap: 4px; padding: 4px;
-  background: var(--accent-soft); border-radius: 999px;
-  margin-bottom: 14px;
-}
-.select-btn {
-  flex: 1; border: none; background: transparent; color: var(--muted);
-  font: inherit; font-weight: 700; min-height: 44px; padding: 0 6px;
-  border-radius: 999px; cursor: pointer; white-space: nowrap;
-}
-.select-btn.active { background: var(--surface); color: var(--text); }
-
-/* Selection bar: preview + copy, sticks to the bottom of the screen
-   while the result card scrolls so Copy stays reachable on a phone. */
-.selection-bar {
-  position: sticky; bottom: 10px; z-index: 5;
-  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius); padding: 10px 12px; margin-top: 12px;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, .18);
-}
-.selection-bar[hidden] { display: none; }
-.selection-preview {
-  flex: 1 1 100%; margin: 0; min-width: 0;
-  max-height: 6.5em; overflow-y: auto; white-space: pre-wrap;
-  line-height: 1.6; unicode-bidi: plaintext; text-align: start;
-}
-.selection-bar .btn { flex: 1; min-height: 46px; }
-
-.overlay-card { margin-bottom: 22px; }
-.overlay-title {
-  font-weight: 700; margin: 0 0 8px;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.overlay-frame {
-  overflow: auto;
-  border-radius: var(--radius);
-  background: var(--surface);
-  -webkit-overflow-scrolling: touch;
-}
-.overlay-stage {
-  position: relative;
-  width: 100%;
-  line-height: 0;
-}
-.overlay-stage img {
-  display: block; width: 100%; height: auto;
-  user-select: none; -webkit-user-select: none;
-  pointer-events: none;
-}
-.overlay-word {
-  position: absolute;
-  display: flex; align-items: center; justify-content: center;
-  padding: 0 2px;
-  border: none;
-  border-bottom: 2px solid var(--accent);
-  border-radius: 4px;
-  background: rgba(255, 255, 255, .68);
-  color: #111;
-  font: inherit; font-weight: 600; line-height: 1.15;
-  white-space: nowrap; overflow: hidden;
-  cursor: pointer;
-  unicode-bidi: plaintext;
-}
-.overlay-word.low {
-  background: var(--warn-bg);
-  border-bottom-color: #d97706;
-}
-.overlay-word.selected {
-  background: var(--accent);
-  color: #fff;
-  border-bottom-color: var(--accent);
-}
-@media (prefers-color-scheme: dark) {
-  .overlay-word.selected { color: #04211d; }
-}
-.overlay-tools {
-  display: flex; align-items: center; gap: 8px; margin-top: 8px;
-}
-.overlay-tools .spacer { flex: 1; }
-.zoom-btn {
-  width: 46px; height: 46px; flex: 0 0 auto;
-  border: 1px solid var(--border); border-radius: 50%;
-  background: var(--surface); color: var(--text);
-  font: inherit; font-size: 1.25rem; font-weight: 700; cursor: pointer;
-}
-.zoom-btn:disabled { opacity: .4; cursor: not-allowed; }
-
-/* Plain text view */
-#result {
-  width: 100%; font: inherit; font-size: 1.05rem; line-height: 1.8;
-  color: var(--text); background: var(--surface);
-  border: 1px solid var(--border); border-radius: var(--radius); padding: 14px;
-  resize: vertical;
-  unicode-bidi: plaintext; text-align: start;
-}
-
+   Zoom widens the stage inside a scrollable frame. Free drag
+   selection: touch-action:none makes a touch-drag on the image
+   select words instead of scrolling (page scrolls from outside the
+   image); cursor:text signals selectability to mouse users. */
 /* Review */
 #review { margin-top: 22px; }
 #review h3 { margin: 0 0 4px; }
