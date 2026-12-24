@@ -1,12 +1,12 @@
 import {
   formatOcrText, reconstructPdfText, detectGarbled, parsePageRange,
   findUnknownWords, lowConfidenceWords, wordsFromBlocks, toMarkdown,
-} from './text-utils.js';
-import { WORDLIST } from './wordlist.js';
+} from './text-utils.js?v=3';
+import { WORDLIST } from './wordlist.js?v=3';
 import { STRINGS, UI_LANGUAGES, DEFAULT_UI_LANGUAGE } from './i18n.js';
-import { rgbaToGray, grayToRgba, planScale, scoreOcrWords } from './preprocess.js';
-import { runOcrStrategy } from './ocr-strategy.js';
-import { toOverlayBoxes, overlayFontSize } from './overlay.js';
+import { rgbaToGray, grayToRgba, planScale, scoreOcrWords } from './preprocess.js?v=3';
+import { runOcrStrategy } from './ocr-strategy.js?v=3';
+import { toOverlayBoxes, overlayFontSize } from './overlay.js?v=3';
 
 const PDFJS_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/build/pdf.min.mjs';
 const PDFJS_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/build/pdf.worker.min.mjs';
