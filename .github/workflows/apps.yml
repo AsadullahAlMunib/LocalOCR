@@ -12,6 +12,17 @@ name: Build apps
 # Windows/macOS will show an "unknown publisher" style warning on first
 # open (see README) and the Android APK is a debug build that installs
 # directly on a phone.
+#
+# Updates: the version being built is stamped into the apps (from the
+# v* tag, else the root package.json). The Android app checks the
+# latest GitHub release on launch and offers the matching APK when a
+# newer one exists, so publishing a release is what ships an update.
+# For that APK to install OVER the previous one, Android needs a
+# higher versionCode (stamped below) and the SAME signing key: the
+# debug keystore is restored from the ANDROID_DEBUG_KEYSTORE_B64 repo
+# secret when set, else from the Actions cache (best effort — caches
+# can be evicted; the secret is the reliable route, see
+# docs/BUILDING.md). Never commit a keystore.
 
 on:
   workflow_dispatch:
@@ -35,13 +46,33 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Determine version being built
+        id: version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+            EXTRA=0
+          else
+            VERSION="$(node -p "require('./package.json').version")"
+            EXTRA=$(( ${{ github.run_number }} % 1000 ))
+          fi
+          IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION"
+          CODE=$(( (MAJOR * 10000 + MINOR * 100 + PATCH) * 1000 + EXTRA ))
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "Building LocalOCR $VERSION (Android versionCode $CODE)"
       - name: Install desktop dependencies
         working-directory: apps/desktop
-        run: npm install --no-audit --no-fund
+        run: |
+          npm install --no-audit --no-fund
+          npm pkg set version="${{ steps.version.outputs.version }}"
       - name: Build installer
         working-directory: apps/desktop
         run: npm run dist
         env:
+          LOCALOCR_VERSION: ${{ steps.version.outputs.version }}
+          LOCALOCR_PLATFORM: desktop
           # No paid signing certificates: produce unsigned builds.
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - name: Upload installer
@@ -67,16 +98,61 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: Determine version being built
+        id: version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+            EXTRA=0
+          else
+            VERSION="$(node -p "require('./package.json').version")"
+            EXTRA=$(( ${{ github.run_number }} % 1000 ))
+          fi
+          IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION"
+          CODE=$(( (MAJOR * 10000 + MINOR * 100 + PATCH) * 1000 + EXTRA ))
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "Building LocalOCR $VERSION (Android versionCode $CODE)"
+      - name: Restore stable debug keystore (cache)
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: localocr-debug-keystore-v1
+      - name: Ensure debug keystore exists (same key = updates install over)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          mkdir -p ~/.android
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+            echo "Using debug keystore from repo secret (stable)."
+          elif [ -f ~/.android/debug.keystore ]; then
+            echo "Using cached debug keystore."
+          else
+            keytool -genkeypair -v -keystore ~/.android/debug.keystore \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            echo "Generated a new debug keystore (will be cached)."
+          fi
       - name: Install Android dependencies
         working-directory: apps/android
-        run: npm install --no-audit --no-fund
+        run: |
+          npm install --no-audit --no-fund
+          npm pkg set version="${{ steps.version.outputs.version }}"
       - name: Prepare bundled web core and generate Android project
         working-directory: apps/android
+        env:
+          LOCALOCR_VERSION: ${{ steps.version.outputs.version }}
+          LOCALOCR_PLATFORM: android
+          LOCALOCR_VERSION_CODE: ${{ steps.version.outputs.code }}
         run: |
           npm run prepare-web
           npx cap add android
           npx cap sync android
           node patch-abi-splits.mjs
+          node patch-version.mjs
       - name: Build split APKs
         working-directory: apps/android/android
         run: ./gradlew assembleDebug
