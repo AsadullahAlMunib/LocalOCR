@@ -1,0 +1,117 @@
+name: Build apps
+
+# Builds the installable apps from the same web core as the website:
+#   - Windows installer (.exe), macOS disk images (.dmg, Intel + Apple
+#     silicon), Linux AppImage + .deb
+#   - Android APKs, split by CPU architecture: arm64-v8a (64-bit, most
+#     modern phones), armeabi-v7a (32-bit, older phones) and universal
+#
+# Run it manually from the Actions tab, or push a version tag (v*) to
+# also attach the installers to a GitHub Release. Everything is built
+# with free GitHub-hosted runners; no signing certificates are used, so
+# Windows/macOS will show an "unknown publisher" style warning on first
+# open (see README) and the Android APK is a debug build that installs
+# directly on a phone.
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: Desktop (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install desktop dependencies
+        working-directory: apps/desktop
+        run: npm install --no-audit --no-fund
+      - name: Build installer
+        working-directory: apps/desktop
+        run: npm run dist
+        env:
+          # No paid signing certificates: produce unsigned builds.
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: LocalOCR-desktop-${{ matrix.os }}
+          path: |
+            apps/desktop/dist/*.exe
+            apps/desktop/dist/*.dmg
+            apps/desktop/dist/*.AppImage
+            apps/desktop/dist/*.deb
+          if-no-files-found: error
+
+  android:
+    name: Android APKs (32-bit + 64-bit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install Android dependencies
+        working-directory: apps/android
+        run: npm install --no-audit --no-fund
+      - name: Prepare bundled web core and generate Android project
+        working-directory: apps/android
+        run: |
+          npm run prepare-web
+          npx cap add android
+          npx cap sync android
+          node patch-abi-splits.mjs
+      - name: Build split APKs
+        working-directory: apps/android/android
+        run: ./gradlew assembleDebug
+      - name: Name APKs clearly
+        run: |
+          mkdir -p dist-apk
+          cp apps/android/android/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk \
+             dist-apk/LocalOCR-android-arm64-v8a.apk
+          cp apps/android/android/app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk \
+             dist-apk/LocalOCR-android-armeabi-v7a.apk
+          cp apps/android/android/app/build/outputs/apk/debug/app-universal-debug.apk \
+             dist-apk/LocalOCR-android-universal.apk
+          ls -la dist-apk
+      - name: Upload APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: LocalOCR-android-apks
+          path: dist-apk/*.apk
+          if-no-files-found: error
+
+  release:
+    name: Attach installers to release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [desktop, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all installers
+        uses: actions/download-artifact@v4
+        with:
+          path: installers
+          merge-multiple: true
+      - name: Publish release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: installers/*
+          generate_release_notes: true
