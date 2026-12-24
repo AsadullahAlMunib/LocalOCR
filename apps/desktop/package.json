@@ -1,0 +1,77 @@
+{
+  "author": "Md Asadullah Al Munib",
+  "build": {
+    "appId": "io.github.asadullahalmunib.localocr",
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "files": [
+      "main.cjs",
+      "web/**/*"
+    ],
+    "linux": {
+      "artifactName": "LocalOCR-linux-${arch}.${ext}",
+      "category": "Utility",
+      "target": [
+        {
+          "arch": [
+            "x64"
+          ],
+          "target": "AppImage"
+        },
+        {
+          "arch": [
+            "x64"
+          ],
+          "target": "deb"
+        }
+      ]
+    },
+    "mac": {
+      "artifactName": "LocalOCR-macos-${arch}.${ext}",
+      "gatekeeperAssess": false,
+      "hardenedRuntime": false,
+      "identity": null,
+      "target": [
+        {
+          "arch": [
+            "x64",
+            "arm64"
+          ],
+          "target": "dmg"
+        }
+      ]
+    },
+    "nsis": {
+      "allowToChangeInstallationDirectory": true,
+      "oneClick": false
+    },
+    "productName": "LocalOCR",
+    "win": {
+      "artifactName": "LocalOCR-windows-${arch}.${ext}",
+      "target": [
+        {
+          "arch": [
+            "x64"
+          ],
+          "target": "nsis"
+        }
+      ]
+    }
+  },
+  "description": "LocalOCR desktop app \u2014 fully local Bangla, English and Arabic OCR for images and PDFs",
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "license": "MIT",
+  "main": "main.cjs",
+  "name": "localocr-desktop",
+  "scripts": {
+    "dist": "npm run prepare-web && electron-builder --publish never",
+    "prepare-web": "node ../shared/prepare-web.mjs web && node -e \"const fs=require('fs');fs.mkdirSync('build',{recursive:true});fs.copyFileSync('../../icons/icon-512.png','build/icon.png')\"",
+    "start": "npm run prepare-web && electron ."
+  },
+  "version": "1.2.0"
+}
