@@ -158,8 +158,8 @@
 - **macOS:** ‏`LocalOCR-macos-arm64.dmg` (Apple silicon) أو
   `LocalOCR-macos-x64.dmg` (Intel). غير موقّع، فعند أول فتح انقر
   بزر الفأرة الأيمن على التطبيق واختر **Open**.
-- **Linux:** ‏`LocalOCR-linux-x64.AppImage` (اجعله قابلًا للتنفيذ
-  أولًا) أو `LocalOCR-linux-x64.deb`.
+- **Linux:** ‏`LocalOCR-linux-x86_64.AppImage` (اجعله قابلًا للتنفيذ
+  أولًا) أو `LocalOCR-linux-amd64.deb`.
 
 ## نشر نسختك الخاصة على GitHub Pages
 

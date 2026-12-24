@@ -151,8 +151,8 @@ static ফাইল ও নির্দিষ্ট সংস্করণের 
 - **macOS:** `LocalOCR-macos-arm64.dmg` (Apple silicon) বা
   `LocalOCR-macos-x64.dmg` (Intel)। সাইন করা নয় বলে প্রথমবার অ্যাপে
   রাইট-ক্লিক করে **Open** দাও।
-- **Linux:** `LocalOCR-linux-x64.AppImage` (আগে executable করো) বা
-  `LocalOCR-linux-x64.deb`।
+- **Linux:** `LocalOCR-linux-x86_64.AppImage` (আগে executable করো) বা
+  `LocalOCR-linux-amd64.deb`।
 
 ## GitHub Pages-এ নিজের কপি প্রকাশ
 

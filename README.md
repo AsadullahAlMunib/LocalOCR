@@ -160,8 +160,8 @@ repository's **Releases** page, or build them yourself from the
 - **macOS:** `LocalOCR-macos-arm64.dmg` (Apple silicon) or
   `LocalOCR-macos-x64.dmg` (Intel). Unsigned, so on first open
   right-click the app and choose **Open**.
-- **Linux:** `LocalOCR-linux-x64.AppImage` (make it executable first)
-  or `LocalOCR-linux-x64.deb`.
+- **Linux:** `LocalOCR-linux-x86_64.AppImage` (make it executable first)
+  or `LocalOCR-linux-amd64.deb`.
 
 ## Publish your own copy on GitHub Pages
 
