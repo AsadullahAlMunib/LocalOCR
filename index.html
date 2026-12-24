@@ -69,6 +69,8 @@
       <p class="muted" data-i18n="ocrLangHint">Fewer languages = faster and more accurate. Choose only the language(s) actually in the text. Arabic harakat/tashkeel (diacritics) are often missed by OCR — for Quranic text, verify with the review list.</p>
     </div>
 
+    <details class="more-settings">
+      <summary data-i18n="moreSettings">More settings</summary>
     <label class="toggle">
       <input type="checkbox" id="opt-clean" checked>
       <span><strong data-i18n="optCleanTitle">Clean up image</strong><small data-i18n="optCleanHint">Grayscale + contrast boost; small images are enlarged. Usually improves results.</small></span>
@@ -92,6 +94,7 @@
       <label for="page-range"><strong data-i18n="pageRangeLabel">PDF pages</strong> <span class="muted" data-i18n="pageRangeHint">(leave empty for all pages)</span></label>
       <input id="page-range" type="text" inputmode="numeric" data-i18n-placeholder="pageRangePlaceholder" placeholder="e.g. 1-5, 8, 10-">
     </div>
+    </details>
   </section>
 
   <!-- 3. Run -->
@@ -111,12 +114,24 @@
   <!-- 4. Result -->
   <section class="card" id="result-card" aria-labelledby="h-result" hidden>
     <h2 id="h-result"><span class="step">4</span> <span data-i18n="stepResult">Result</span> <span id="result-stats" class="muted"></span></h2>
-    <p class="muted" data-i18n="resultHint">You can edit the text right here. Doubtful words are listed below — tap one to fix it.</p>
-    <textarea id="result" rows="14" spellcheck="false" dir="auto"
-      data-i18n-aria="resultAria"
-      aria-label="OCR result, editable here"></textarea>
+    <div class="view-toggle" role="tablist" aria-label="Result view">
+      <button id="view-overlay-btn" class="view-btn active" type="button" role="tab" aria-selected="true" data-i18n="viewOverlay">On image</button>
+      <button id="view-text-btn" class="view-btn" type="button" role="tab" aria-selected="false" data-i18n="viewText">Text</button>
+    </div>
+
+    <div id="overlay-view">
+      <p class="muted" data-i18n="overlayHint">Tap a word on the image to copy it. Amber words are doubtful — check them in the review list below.</p>
+      <div id="overlay-list"></div>
+    </div>
+
+    <div id="text-view" hidden>
+      <p class="muted" data-i18n="resultHint">You can edit the text right here. Doubtful words are listed below — tap one to fix it.</p>
+      <textarea id="result" rows="14" spellcheck="false" dir="auto"
+        data-i18n-aria="resultAria"
+        aria-label="OCR result, editable here"></textarea>
+    </div>
     <div class="btn-row wrap">
-      <button id="btn-copy" class="btn btn-primary" type="button" data-i18n="btnCopy">📋 Copy</button>
+      <button id="btn-copy" class="btn btn-primary" type="button" data-i18n="btnCopy">📋 Copy all</button>
       <button id="btn-download-txt" class="btn" type="button">⬇ .txt</button>
       <button id="btn-download-md" class="btn" type="button">⬇ .md</button>
       <button id="btn-clear" class="btn" type="button" data-i18n="btnClear">🗑 Clear</button>
@@ -138,7 +153,8 @@
   </section>
 
   <section class="card tips">
-    <h2 data-i18n="tipsTitle">Tips for good results</h2>
+    <details>
+      <summary data-i18n="tipsTitle">Tips for good results</summary>
     <ul>
       <li data-i18n="tip1">Photograph book/notebook pages straight, in good light, without blur; keep the whole page in frame.</li>
       <li data-i18n="tip2">If the text is in one language, choose only that language — accuracy and speed both improve.</li>
@@ -146,6 +162,7 @@
       <li data-i18n="tip4">Handwriting usually OCRs poorly; printed text gives the best results.</li>
       <li data-i18n="tip5">For a large PDF, process it in page ranges — OCRing many pages on a phone can take a while.</li>
     </ul>
+    </details>
   </section>
 </main>
 
@@ -167,6 +184,8 @@
     </div>
   </form>
 </dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 <script type="module" src="js/app.js"></script>

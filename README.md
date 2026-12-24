@@ -18,6 +18,8 @@ downloaded once, it also works offline as an installable PWA.
 
 ## Features
 
+- 🔎 **Lens-style result**: recognized words appear on top of the image, right where they are — tap a word to copy it, zoom in/out, or switch to the plain text view to edit and copy everything
+
 - **Images** — upload, camera capture, paste, drag-and-drop, and multiple
   images at once.
 - **Smart PDF handling** — each page is checked for a text layer first. If one
