@@ -1,0 +1,109 @@
+// Modest bundled wordlist for spell-review highlighting.
+// It is intentionally small (keeps the app light): it catches obvious OCR
+// mistakes, but a correct rare word may still be flagged — the user can add
+// it to their personal dictionary (saved on the device) with one tap.
+
+const BANGLA = `
+আমি তুমি আপনি সে তিনি তারা আমরা তোমরা এটা সেটা এই সেই যে যা কে কী কেন কখন কোথায় কেমন কত
+আছে ছিল হবে হয় হতো করতে করে করল করছে করেছেন করা যাবে যায় গেছে আসে এসেছে থাকে থাকবে
+না নয় নাই নি ও এবং আর কিন্তু তবে যদি তাহলে কারণ জন্য থেকে পর্যন্ত মধ্যে উপর নিচে আগে পরে
+সাথে কাছে দিকে প্রতি দ্বারা বিনা ছাড়া মতো মতন হিসাবে বিষয়ে সম্পর্কে অনুযায়ী
+এক দুই তিন চার পাঁচ ছয় সাত আট নয় দশ শত হাজার লাখ কোটি প্রথম দ্বিতীয় তৃতীয়
+বাংলা বাংলাদেশ ঢাকা দেশ জাতি ভাষা মানুষ লোক জনগণ সরকার রাষ্ট্র সমাজ পরিবার
+বই খাতা কলম কাগজ স্কুল কলেজ বিশ্ববিদ্যালয় ছাত্র ছাত্রী শিক্ষক শিক্ষা পড়া লেখা পরীক্ষা ক্লাস
+বিজ্ঞান গণিত ইতিহাস ভূগোল ইংরেজি সাহিত্য কবিতা গল্প উপন্যাস নাটক গান ছবি
+কাজ কর্ম চাকরি ব্যবসা টাকা পয়সা বাজার দোকান দাম মূল্য কেনা বেচা
+বাড়ি ঘর দরজা জানালা রাস্তা শহর গ্রাম নদী পাহাড় মাঠ বন গাছ ফুল ফল
+পানি খাবার ভাত মাছ মাংস দুধ চা ফল সবজি রান্না খাওয়া পান
+দিন রাত সকাল দুপুর বিকাল সন্ধ্যা আজ কাল গতকাল আগামীকাল সপ্তাহ মাস বছর সময় ঘণ্টা মিনিট
+ভালো খারাপ বড় ছোট নতুন পুরনো সুন্দর কঠিন সহজ সত্য মিথ্যা ঠিক ভুল
+জীবন মৃত্যু জন্ম স্বাস্থ্য রোগ ডাক্তার হাসপাতাল ওষুধ শরীর মন হৃদয় মাথা হাত পা চোখ কান মুখ
+মা বাবা ভাই বোন ছেলে মেয়ে বন্ধু স্ত্রী স্বামী সন্তান শিশু বৃদ্ধ যুবক নারী পুরুষ
+বলল বলেছে বলে জানি জানে জানেন দেখি দেখে দেখল শুনি শুনে ভাবি ভাবে মনে চাই চায় দরকার প্রয়োজন
+পারে পারি পারব চেষ্টা শুরু শেষ প্রথমে তারপর অবশেষে হঠাৎ ধীরে তাড়াতাড়ি সবসময় কখনো প্রায়
+সব সকল প্রতিটি অনেক কিছু কিছু কয়েক অন্য আরেক নিজের অন্যের কারো কোনো কোন
+কথা শব্দ বাক্য অর্থ প্রশ্ন উত্তর সমস্যা সমাধান উপায় পদ্ধতি নিয়ম আইন অধিকার স্বাধীনতা
+প্রকৃতি পরিবেশ আবহাওয়া বৃষ্টি রোদ বাতাস আকাশ সূর্য চাঁদ তারা পৃথিবী মহাবিশ্ব
+প্রযুক্তি কম্পিউটার মোবাইল ফোন ইন্টারনেট তথ্য যন্ত্র বিদ্যুৎ শক্তি আলো তাপ
+খেলা ফুটবল ক্রিকেট জয় পরাজয় দল খেলোয়াড় মাঠ প্রতিযোগিতা
+ধর্ম আল্লাহ ঈশ্বর নামাজ মসজিদ মন্দির প্রার্থনা বিশ্বাস শান্তি ভালোবাসা প্রেম
+স্বপ্ন আশা ভয় আনন্দ দুঃখ কষ্ট সুখ হাসি কান্না রাগ অবাক
+যুদ্ধ সৈন্য সেনা পুলিশ আদালত বিচার অপরাধ শাস্তি
+কৃষি কৃষক ফসল ধান জমি চাষ বীজ সার
+শিল্প কারখানা শ্রমিক উৎপাদন পণ্য রপ্তানি আমদানি অর্থনীতি ব্যাংক ঋণ
+যোগাযোগ পরিবহন গাড়ি বাস ট্রেন নৌকা বিমান সেতু বন্দর
+অধ্যায় পরিচ্ছেদ পৃষ্ঠা অনুশীলনী উদাহরণ সংজ্ঞা বৈশিষ্ট্য প্রকার শ্রেণি বিভাগ
+গুরুত্বপূর্ণ প্রধান সাধারণ বিশেষ নির্দিষ্ট বিভিন্ন একই আলাদা সমান কম বেশি মোট
+হলো হলেন হয়েছেন হচ্ছে হয়েছিল থাকেন থাকতেন করেন করতেন বলেন বলতেন যান যেতেন আসেন
+দিয়ে নিয়ে গিয়ে এসে করে হয়ে থেকে দেখে শুনে জেনে বুঝে পড়ে লিখে
+করতে হবে হতে পারে যেতে হবে আসতে হবে বলতে হবে জানতে হবে দেখতে হবে
+উচিত দরকারি সম্ভব অসম্ভব প্রয়োজনীয় উপকারী ক্ষতিকর নিরাপদ বিপজ্জনক
+আসসালামু আলাইকুম ধন্যবাদ শুভেচ্ছা অভিনন্দন দুঃখিত মাফ
+`;
+
+const ENGLISH = `
+the of and a an in is it you that he was for on are as with his they i at be this have from or one had by
+words but not what all were we when your can said there use each which she do how their if will up other
+about out many then them these so some her would make like him into time has look two more write go see
+number no way could people my than first water been call who oil its now find long down day did get come
+made may part over new sound take only little work know place year live me back give most very after thing
+our just name good sentence man think say great where help through much before line right too mean old any
+same tell boy follow came want show also around form three small set put end does another well large must
+big even such because turn here why ask went men read need land different home us move try kind hand picture
+again change off play spell air away animal house point page letter mother answer found study still learn
+should world high every near add food between own below country plant last school father keep tree never
+start city earth eye light thought head under story saw left few while along might close something seem
+next hard open example begin life always those both paper together got group often run important children
+side feet car mile night walk white sea began grow took river four carry state once book hear stop without
+second later miss idea enough eat face watch far indian really almost let above girl sometimes mountain
+cut young talk soon list song being leave family body music color stand sun questions fish area mark dog
+horse birds problem complete room knew since ever piece told usually friends easy heard order red door
+sure become top ship across today during short better best however low hours black products happened whole
+measure remember early waves reached listen wind rock space covered fast several hold himself toward five
+step morning passed vowel true hundred against pattern numeral table north slowly money map busy pulled draw
+voice seen cold cried plan notice south sing war ground fall king town unit figure certain field travel
+wood fire upon done english road half ten fly gave box finally wait correct oh quickly person became
+produce fact street inch multiply nothing course stay wheel full force blue object decide surface deep moon
+island foot system busy test record boat common gold possible plane stead dry wonder laugh thousand ago
+ran check game shape yes hot miss brought heat snow tire bring yes distant fill east paint language among
+grand ball yet wave drop heart present heavy dance engine position arm wide sail material size vary settle
+speak weight general ice matter circle pair include divide syllable felt perhaps pick sudden count square
+reason length represent art subject region energy hunt probable bed brother egg ride cell believe fraction
+forest sit race window store summer train sleep prove lone leg exercise wall catch mount wish sky board joy
+winter sat written wild instrument kept glass grass cow job edge sign visit past soft fun bright gas weather
+month million bear finish happy hope flower clothe strange gone jump baby eight village meet root buy raise
+solve metal whether push seven paragraph third shall held hair describe cook either result burn hill safe
+cat century consider type law bit coast copy phrase silent tall sand soil roll temperature finger industry
+value fight lie beat excite natural view sense capital chair danger fruit rich thick soldier process operate
+practice separate difficult doctor please protect noon whose locate ring character insect caught period
+indicate radio spoke atom human history effect electric expect crop modern element hit student corner party
+supply bone rail imagine provide agree thus capital chair danger fruit rich thick soldier process operate
+science technology computer phone internet data information system software hardware network digital online
+education student teacher school college university book read write learn knowledge question answer
+bangladesh dhaka bengali language people country government development health environment water food
+`;
+
+
+const ARABIC = `
+الله الرحمن الرحيم الحمد رب العالمين مالك يوم الدين إياك نعبد نستعين اهدنا الصراط المستقيم
+في من إلى على عن أن إن ما لا لم لن هو هي هم نحن أنا أنت كان يكون كانت هذا هذه ذلك تلك الذي التي
+مع عند لدى بين غير كل أي بعد قبل فوق تحت أمام خلف نحو دون حتى إذا لو لولا لكن بل أو ثم
+كتاب علم معرفة قراءة كتابة مدرسة جامعة طالب معلم درس لغة عربية
+سلام شكرا مرحبا أهلا صباح مساء خير نور حق صدق عدل سلامة محبة رحمة مغفرة
+يوم ليلة سنة شهر أسبوع ساعة وقت الآن اليوم غدا أمس
+رجل امرأة ولد بنت أب أم أخ أخت صديق ناس قوم أهل مدينة قرية بلد أرض سماء شمس قمر نجم بحر نهر جبل
+بيت باب طريق سوق عمل مال طعام ماء خبز
+كبير صغير جديد قديم جميل حسن قوي ضعيف سريع بطيء قريب بعيد
+قال يقول ذهب يذهب جاء يجيء رأى يرى عرف يعرف عمل يعمل كتب يكتب قرأ يقرأ سمع يسمع
+أول ثاني ثالث واحد اثنان ثلاثة أربعة خمسة ستة سبعة ثمانية تسعة عشرة مائة ألف
+نبي رسول قرآن حديث سنة صلاة زكاة صوم حج مسجد إيمان إسلام دين
+`;
+
+function toSet(str) {
+  return new Set(str.split(/\s+/).filter(Boolean));
+}
+
+export const WORDLIST = new Set([...toSet(BANGLA), ...toSet(ENGLISH), ...toSet(ARABIC)]);
+export const BANGLA_WORD_COUNT = toSet(BANGLA).size;
+export const ENGLISH_WORD_COUNT = toSet(ENGLISH).size;
+export const ARABIC_WORD_COUNT = toSet(ARABIC).size;
