@@ -3,10 +3,12 @@ import {
   findUnknownWords, lowConfidenceWords, wordsFromBlocks, toMarkdown,
 } from './text-utils.js';
 import { WORDLIST } from './wordlist.js';
+import { STRINGS, UI_LANGUAGES, DEFAULT_UI_LANGUAGE } from './i18n.js';
 
 const PDFJS_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/build/pdf.min.mjs';
 const PDFJS_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/build/pdf.worker.min.mjs';
 const PERSONAL_KEY = 'local-ocr-personal-dict';
+const UI_LANG_KEY = 'local-ocr-ui-lang';
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -21,6 +23,7 @@ const els = {
   lowConfWrap: $('low-conf-wrap'), lowConfList: $('low-conf-list'),
   unknownWrap: $('unknown-wrap'), unknownList: $('unknown-list'),
   fixDialog: $('fix-dialog'), fixInput: $('fix-input'), fixContext: $('fix-context'),
+  uiLangSelect: $('ui-lang-select'), offlineNote: $('offline-note'),
 };
 
 let queue = [];           // [{id, file, kind:'image'|'pdf', url}]
@@ -36,6 +39,48 @@ let fixTarget = null;
 
 const personalDict = new Set(JSON.parse(localStorage.getItem(PERSONAL_KEY) ?? '[]'));
 const savePersonal = () => localStorage.setItem(PERSONAL_KEY, JSON.stringify([...personalDict]));
+
+/* ---------------- interface language (i18n) ---------------- */
+
+// Interface language is separate from the OCR text language (langSelect).
+// Default is English; the choice is remembered on this device.
+let uiLang = UI_LANGUAGES.includes(localStorage.getItem(UI_LANG_KEY))
+  ? localStorage.getItem(UI_LANG_KEY)
+  : DEFAULT_UI_LANGUAGE;
+
+/** Translate a UI string key, filling {placeholders} from params. */
+function t(key, params = {}) {
+  const template = STRINGS[uiLang]?.[key] ?? STRINGS.en[key] ?? key;
+  return template.replace(/\{(\w+)\}/g, (_, name) => params[name] ?? '');
+}
+
+function applyLanguage(next) {
+  uiLang = UI_LANGUAGES.includes(next) ? next : DEFAULT_UI_LANGUAGE;
+  localStorage.setItem(UI_LANG_KEY, uiLang);
+  const root = document.documentElement;
+  root.lang = uiLang;
+  root.dir = uiLang === 'ar' ? 'rtl' : 'ltr';
+  document.title = t('docTitle');
+  document.querySelector('meta[name="description"]')
+    ?.setAttribute('content', t('metaDescription'));
+  for (const el of document.querySelectorAll('[data-i18n]')) {
+    el.textContent = t(el.dataset.i18n);
+  }
+  for (const el of document.querySelectorAll('[data-i18n-aria]')) {
+    el.setAttribute('aria-label', t(el.dataset.i18nAria));
+  }
+  for (const el of document.querySelectorAll('[data-i18n-placeholder]')) {
+    el.setAttribute('placeholder', t(el.dataset.i18nPlaceholder));
+  }
+  els.uiLangSelect.value = uiLang;
+  // Re-render dynamic bits so they follow the new language too. The OCR
+  // result text and its content-based direction are left untouched.
+  renderQueue();
+  updateStats();
+  if (!running) { setStatus(''); els.progressText.textContent = ''; }
+}
+
+els.uiLangSelect.addEventListener('change', () => applyLanguage(els.uiLangSelect.value));
 
 /* ---------------- file queue ---------------- */
 
@@ -58,8 +103,8 @@ function addFiles(fileList) {
     added++;
   }
   renderQueue();
-  if (added) setStatus(`${added}টি ফাইল যোগ হয়েছে।`, 'ok');
-  if (skipped) setStatus(`${skipped}টি ফাইল ছবি/PDF নয় বলে বাদ দেওয়া হয়েছে।`, 'error');
+  if (added) setStatus(t('filesAdded', { n: added }), 'ok');
+  if (skipped) setStatus(t('filesSkipped', { n: skipped }), 'error');
 }
 
 function renderQueue() {
@@ -73,10 +118,10 @@ function renderQueue() {
         : '<span class="pdf-icon" aria-hidden="true">📄</span>'}
       <div class="meta">
         <div class="name"></div>
-        <div class="muted">${item.kind === 'pdf' ? 'PDF' : 'ছবি'} · ${sizeKb} KB</div>
+        <div class="muted">${item.kind === 'pdf' ? 'PDF' : t('imageKind')} · ${sizeKb} KB</div>
       </div>
-      <button class="remove" type="button" aria-label="ফাইলটি সরাও">✖</button>`;
-    li.querySelector('.name').textContent = item.file.name || 'পেস্ট করা ছবি';
+      <button class="remove" type="button" aria-label="${t('removeFileAria')}">✖</button>`;
+    li.querySelector('.name').textContent = item.file.name || t('pastedImageName');
     li.querySelector('.remove').addEventListener('click', () => {
       if (item.url) URL.revokeObjectURL(item.url);
       queue = queue.filter((q) => q.id !== item.id);
@@ -106,7 +151,7 @@ els.dropzone.addEventListener('drop', (e) => addFiles(e.dataTransfer.files));
 
 document.addEventListener('paste', (e) => {
   const files = [...(e.clipboardData?.files ?? [])];
-  if (files.length) { addFiles(files); setStatus('পেস্ট করা ছবি যোগ হয়েছে।', 'ok'); }
+  if (files.length) { addFiles(files); setStatus(t('pastedAdded'), 'ok'); }
 });
 
 /* ---------------- settings ---------------- */
@@ -214,15 +259,15 @@ async function getWorker() {
   if (worker && workerLang === lang) return worker;
   if (worker) { await worker.terminate().catch(() => {}); worker = null; }
   if (typeof Tesseract === 'undefined') {
-    throw new Error('OCR লাইব্রেরি লোড হয়নি। প্রথমবার ইন্টারনেট লাগবে — সংযোগ যাচাই করে পেজ রিলোড করো।');
+    throw new Error(t('ocrLibMissing'));
   }
-  setStatus('OCR ইঞ্জিন ও ভাষার ফাইল প্রস্তুত হচ্ছে… (প্রথমবার একটু সময় লাগবে, পরে ক্যাশ থেকে চলবে)');
+  setStatus(t('enginePreparing'));
   worker = await Tesseract.createWorker(lang, 1, {
     cacheMethod: 'write', // language data cached in IndexedDB -> offline next time
     logger: (m) => {
       if (m.status === 'recognizing text') progressCallback?.(m.progress);
       else if (m.status?.includes('language')) {
-        setProgress(0, `ভাষার ফাইল ডাউনলোড/লোড হচ্ছে… ${Math.round((m.progress ?? 0) * 100)}%`);
+        setProgress(0, t('langFileLoading', { pct: Math.round((m.progress ?? 0) * 100) }));
       }
     },
   });
@@ -303,7 +348,7 @@ async function processPdf(file, report) {
     if (cancelled) break;
     const pageNo = pages[i];
     const page = await pdf.getPage(pageNo);
-    const label = `${file.name} — পৃষ্ঠা ${pageNo}/${pdf.numPages}`;
+    const label = t('pageLabel', { name: file.name, page: pageNo, total: pdf.numPages });
     let text = '';
     let source = 'ocr';
 
@@ -315,32 +360,32 @@ async function processPdf(file, report) {
         text = extracted;
         source = 'text';
         textPages++;
-        report((i + 1) / pages.length, `${label}: টেক্সট লেয়ার থেকে হুবহু নেওয়া হয়েছে ✓`);
+        report((i + 1) / pages.length, t('pdfTextExact', { label }));
       } else if (usable && mode === 'text') {
         text = extracted; // user forced text-only; keep even if garbled
         source = 'text';
         textPages++;
-        report((i + 1) / pages.length, `${label}: টেক্সট লেয়ার (সতর্কতা: বিজয়/গার্বল মনে হচ্ছে)`);
+        report((i + 1) / pages.length, t('pdfTextGarbledWarn', { label }));
       } else if (usable) {
         garbledPages++;
-        report(i / pages.length, `${label}: টেক্সট লেয়ার বিজয়/নষ্ট মনে হচ্ছে — OCR করা হচ্ছে…`);
+        report(i / pages.length, t('pdfGarbledOcr', { label }));
       }
     }
 
     if (!text && mode !== 'text') {
       text = await ocrPdfPage(page, (p) =>
-        report((i + p) / pages.length, `${label}: OCR হচ্ছে… ${Math.round(p * 100)}%`));
+        report((i + p) / pages.length, t('pdfOcrProgress', { label, pct: Math.round(p * 100) })));
       source = 'ocr';
       ocrPages++;
     }
     if (!text && mode === 'text') {
-      text = '(এই পৃষ্ঠায় টেক্সট লেয়ার নেই — স্ক্যান করা পৃষ্ঠা। OCR মোডে আবার চালাও।)';
+      text = t('noTextLayer');
       source = 'none';
     }
 
     sections.push({
-      title: pdf.numPages > 1 ? `পৃষ্ঠা ${pageNo}` : null,
-      text: text || '(কোনো লেখা পাওয়া যায়নি)',
+      title: pdf.numPages > 1 ? t('pageTitle', { page: pageNo }) : null,
+      text: text || t('noTextFound'),
       source,
     });
     page.cleanup();
@@ -353,7 +398,7 @@ async function processPdf(file, report) {
 
 els.btnCancel.addEventListener('click', async () => {
   cancelled = true;
-  setStatus('থামানো হচ্ছে…');
+  setStatus(t('stopping'));
   if (worker) { await worker.terminate().catch(() => {}); worker = null; workerLang = null; }
 });
 
@@ -365,7 +410,7 @@ els.btnStart.addEventListener('click', async () => {
   els.btnStart.disabled = true;
   els.btnCancel.hidden = false;
   setStatus('');
-  setProgress(0, 'শুরু হচ্ছে…');
+  setProgress(0, t('starting'));
 
   const outSections = [];
   const notes = [];
@@ -376,37 +421,37 @@ els.btnStart.addEventListener('click', async () => {
       const fileFrac = (inner) => (fi + inner) / queue.length;
 
       if (item.kind === 'image') {
-        setProgress(fileFrac(0), `${item.file.name}: OCR হচ্ছে…`);
+        setProgress(fileFrac(0), t('imageOcr', { name: item.file.name }));
         const text = await ocrImageFile(item.file, (p) =>
-          setProgress(fileFrac(p), `${item.file.name}: OCR হচ্ছে… ${Math.round(p * 100)}%`));
+          setProgress(fileFrac(p), t('imageOcrProgress', { name: item.file.name, pct: Math.round(p * 100) })));
         outSections.push({
           title: queue.length > 1 ? item.file.name : null,
-          text: text || '(কোনো লেখা পাওয়া যায়নি — ছবিটা আরও পরিষ্কার/সোজা করে আবার চেষ্টা করো)',
+          text: text || t('noTextFoundImage'),
         });
       } else {
         const res = await processPdf(item.file, (inner, label) => setProgress(fileFrac(inner), label));
         if (queue.length > 1) outSections.push({ title: item.file.name, text: '' });
         outSections.push(...res.sections);
-        if (res.textPages) notes.push(`${res.textPages} পৃষ্ঠা টেক্সট লেয়ার থেকে হুবহু`);
-        if (res.ocrPages) notes.push(`${res.ocrPages} পৃষ্ঠা OCR`);
-        if (res.garbledPages) notes.push(`${res.garbledPages} পৃষ্ঠায় বিজয়/নষ্ট টেক্সট ধরা পড়ায় OCR করা হয়েছে`);
+        if (res.textPages) notes.push(t('noteTextPages', { n: res.textPages }));
+        if (res.ocrPages) notes.push(t('noteOcrPages', { n: res.ocrPages }));
+        if (res.garbledPages) notes.push(t('noteGarbledPages', { n: res.garbledPages }));
       }
-      setProgress(fileFrac(1), `${item.file.name}: শেষ ✓`);
+      setProgress(fileFrac(1), t('fileDone', { name: item.file.name }));
     }
 
     if (cancelled) {
-      setStatus('থামানো হয়েছে। যা পাওয়া গেছে তা নিচে দেওয়া হলো।', 'error');
+      setStatus(t('stoppedPartial'), 'error');
     } else {
-      setStatus(`শেষ ✓ ${notes.length ? '(' + notes.join(' · ') + ')' : ''}`, 'ok');
+      setStatus(`${t('done')}${notes.length ? ' (' + notes.join(' · ') + ')' : ''}`, 'ok');
     }
     showResult(outSections);
   } catch (err) {
     if (cancelled) {
-      setStatus('থামানো হয়েছে।', 'error');
+      setStatus(t('stopped'), 'error');
       if (outSections.length) showResult(outSections);
     } else {
       console.error(err);
-      setStatus(`সমস্যা হয়েছে: ${err?.message ?? err}`, 'error');
+      setStatus(t('errorOccurred', { message: err?.message ?? err }), 'error');
     }
   } finally {
     running = false;
@@ -434,9 +479,9 @@ function showResult(sections) {
 }
 
 function updateStats() {
-  const t = els.result.value;
-  const words = t.split(/\s+/).filter(Boolean).length;
-  els.resultStats.textContent = t ? `· ${words} শব্দ · ${[...t].length} অক্ষর` : '';
+  const text = els.result.value;
+  const words = text.split(/\s+/).filter(Boolean).length;
+  els.resultStats.textContent = text ? t('stats', { words, chars: [...text].length }) : '';
 }
 
 function chip(word, extra, onClick) {
@@ -461,14 +506,14 @@ function renderReview() {
 
   els.lowConfList.innerHTML = '';
   for (const w of low) {
-    els.lowConfList.append(chip(w.word, `${w.confidence}%`, () => openFix(w.word, `OCR-এর নিশ্চয়তা মাত্র ${w.confidence}%`)));
+    els.lowConfList.append(chip(w.word, `${w.confidence}%`, () => openFix(w.word, t('lowConfContext', { conf: w.confidence }))));
   }
   els.lowConfWrap.hidden = low.length === 0;
 
   els.unknownList.innerHTML = '';
   for (const w of unknown) {
     els.unknownList.append(chip(w.word, w.count > 1 ? `×${w.count}` : '', () =>
-      openFix(w.word, 'শব্দটা অভিধানে পাওয়া যায়নি — বানান ভুল হতে পারে, আবার সঠিক অপ্রচলিত শব্দও হতে পারে।')));
+      openFix(w.word, t('unknownContext'))));
   }
   els.unknownWrap.hidden = unknown.length === 0;
   els.review.hidden = low.length === 0 && unknown.length === 0;
@@ -497,7 +542,7 @@ $('fix-replace').addEventListener('click', () => {
     collectedWords = collectedWords.filter((w) => w.text !== fixTarget);
     updateStats();
     renderReview();
-    setStatus(`“${fixTarget}” বদলে “${replacement}” করা হয়েছে।`, 'ok');
+    setStatus(t('replacedMsg', { from: fixTarget, to: replacement }), 'ok');
   }
   els.fixDialog.close();
 });
@@ -508,7 +553,7 @@ $('fix-add-dict').addEventListener('click', () => {
     savePersonal();
     collectedWords = collectedWords.filter((w) => w.text !== fixTarget);
     renderReview();
-    setStatus(`“${word}” তোমার অভিধানে যোগ হয়েছে (এই ফোনেই সংরক্ষিত)।`, 'ok');
+    setStatus(t('addedDictMsg', { word }), 'ok');
   }
   els.fixDialog.close();
 });
@@ -517,11 +562,11 @@ $('fix-add-dict').addEventListener('click', () => {
 $('btn-copy').addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(els.result.value);
-    setStatus('কপি হয়েছে ✓', 'ok');
+    setStatus(t('copied'), 'ok');
   } catch {
     els.result.select();
     document.execCommand?.('copy');
-    setStatus('কপি হয়েছে ✓ (না হলে লেখা সিলেক্ট করে কপি করো)', 'ok');
+    setStatus(t('copiedFallback'), 'ok');
   }
 });
 
@@ -549,7 +594,7 @@ $('btn-clear').addEventListener('click', () => {
 /* PWA: cache the app shell + CDN libraries for offline use after first load */
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js')
-    .then(() => { $('offline-note').textContent = 'প্রথমবার লোডের পর অফলাইনেও চলবে।'; })
+    .then(() => { els.offlineNote.hidden = false; })
     .catch(() => {});
 }
-renderQueue();
+applyLanguage(uiLang);
