@@ -73,6 +73,12 @@ Everything DOM- and workflow-related:
 - **PDF orchestration** — pdf.js is imported lazily on first PDF use (so
   image-only sessions never download it), with its worker, CMaps and
   standard font data from the same pinned CDN version.
+- **Result views** — the default result is a Lens-style overlay: each
+  OCR'd image/page is shown with its recognized words on top, at their
+  real positions; tapping a word copies it, doubtful words are amber,
+  and zoom widens the stage inside a scrollable frame. A toggle switches
+  to the plain text view (editable, copy/download). Text-layer PDF pages
+  have no image, so they appear in the text view only.
 - **Result and review** — sections are joined with `===== title =====`
   headers, the result direction is set from the script balance (Arabic-
   dominant → RTL, otherwise `auto`), and the review lists are rendered from
@@ -83,6 +89,17 @@ Everything DOM- and workflow-related:
   `ocr-result.md` (Markdown conversion via `toMarkdown()`, section headers
   becoming `##`).
 - **PWA registration** — registers `sw.js` when available.
+
+### `js/overlay.js` — overlay box mapping
+
+Pure helpers for the Lens-style view. The app displays a colour copy of
+the source transformed exactly like the OCR pipeline transformed it
+(quarter/half turn + deskew angle); word boxes from Tesseract are in
+"prepared" coordinates, which differ from that display image only by the
+white quiet-zone border. `toOverlayBoxes()` subtracts the border and
+expresses boxes as percentages, so chips track the image at any size or
+zoom. `js/ocr-strategy.js` reports the winning attempt's geometry
+(turns, skew, size, border) for this mapping.
 
 ### `js/text-utils.js` — pure text logic
 
