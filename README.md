@@ -18,7 +18,7 @@ downloaded once, it also works offline as an installable PWA.
 
 ## Features
 
-- 🔎 **Lens-style result**: recognized words appear on top of the image, right where they are — drag across the words to select as much as you want — like selecting text with a mouse — tap a word to copy it, zoom in/out, or switch to the plain text view to edit and copy everything
+- 🔎 **Lens-style result**: recognized words appear on top of the image, right where they are — drag across the words to select as much as you want — like selecting text with a mouse — tap a word to copy it, adjust the selection with drag handles, copy/share/search the selection, pinch or double-tap to zoom, or switch to the plain text view to edit and copy everything
 
 - **Images** — upload, camera capture, paste, drag-and-drop, and multiple
   images at once.
@@ -139,6 +139,27 @@ Open the [live demo](https://asadullahalmunib.github.io/LocalOCR/) on your
 phone or computer — nothing to install. To use it like an app, open it once,
 then choose **"Add to Home screen"** (or **Install app**) from the browser
 menu; after the first OCR run it works offline.
+
+## Apps for Android, Windows, Linux and macOS
+
+The same LocalOCR — same engine, same quality — is also packaged as
+installable apps that work fully offline. Download them from the
+repository's **Releases** page, or build them yourself from the
+**Actions** tab ("Build apps" workflow). See
+[docs/BUILDING.md](docs/BUILDING.md) for details.
+
+- **Android:** three APKs — `LocalOCR-android-arm64-v8a.apk` (64-bit,
+  most modern phones), `LocalOCR-android-armeabi-v7a.apk` (32-bit, older
+  phones) and `LocalOCR-android-universal.apk` (both, if unsure). They
+  are nearly the same size; the split just guarantees your phone can
+  install it. Allow "install unknown apps" when asked.
+- **Windows:** `LocalOCR-windows-x64.exe` installer. It is unsigned, so
+  SmartScreen may warn — choose **More info → Run anyway**.
+- **macOS:** `LocalOCR-macos-arm64.dmg` (Apple silicon) or
+  `LocalOCR-macos-x64.dmg` (Intel). Unsigned, so on first open
+  right-click the app and choose **Open**.
+- **Linux:** `LocalOCR-linux-x64.AppImage` (make it executable first)
+  or `LocalOCR-linux-x64.deb`.
 
 ## Publish your own copy on GitHub Pages
 

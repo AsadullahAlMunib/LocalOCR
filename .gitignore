@@ -5,3 +5,9 @@ tests/results/
 *.log
 .DS_Store
 tests/tessdata/
+apps/desktop/web/
+apps/desktop/dist/
+apps/desktop/build/
+apps/android/web/
+apps/android/android/
+dist-apk/
