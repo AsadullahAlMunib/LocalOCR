@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="bn">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Local OCR — বাংলা + English + العربية | ছবি ও PDF থেকে লেখা</title>
-<meta name="description" content="ফোনের ব্রাউজারেই চলা সম্পূর্ণ লোকাল OCR: ছবি, স্ক্রিনশট ও PDF (টেক্সট ও স্ক্যান করা দুই ধরনেরই) থেকে বাংলা, English ও আরবি লেখা বের করুন। ছবি ডিভাইসের বাইরে যায় না।">
+<title>Local OCR — Bangla + English + Arabic | Text from images and PDFs</title>
+<meta name="description" content="Fully local OCR in your phone browser: extract Bangla, English and Arabic text from images, screenshots and PDFs (both text-based and scanned). Images never leave the device.">
 <meta name="theme-color" content="#0f766e">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -14,28 +14,37 @@
 </head>
 <body>
 <header class="app-header">
-  <div class="logo" aria-hidden="true">অ</div>
-  <div>
+  <div class="logo" aria-hidden="true">A</div>
+  <div class="header-text">
     <h1>Local OCR</h1>
-    <p class="tagline">ছবি ও PDF থেকে বাংলা + English + আরবি লেখা</p>
+    <p class="tagline" data-i18n="tagline">Bangla + English + Arabic text from images and PDFs</p>
+  </div>
+  <div class="ui-lang">
+    <label for="ui-lang-select" data-i18n="uiLanguage">Interface language</label>
+    <select id="ui-lang-select">
+      <option value="en" selected>English</option>
+      <option value="bn">বাংলা</option>
+      <option value="ar">العربية</option>
+    </select>
   </div>
 </header>
 
 <main>
-  <p class="privacy-badge">🔒 সব কাজ তোমার ফোনেই হয় — ছবি/PDF কোনো সার্ভারে যায় না। প্রথমবার ভাষার ফাইল ডাউনলোড হলে পরে অফলাইনেও চলবে।</p>
+  <p class="privacy-badge" data-i18n="privacy">🔒 Everything happens on your phone — images/PDFs never go to a server. After the language files download the first time, it also works offline.</p>
 
   <!-- 1. Input -->
   <section class="card" aria-labelledby="h-input">
-    <h2 id="h-input"><span class="step">১</span> ছবি বা PDF দাও</h2>
+    <h2 id="h-input"><span class="step">1</span> <span data-i18n="stepInput">Add an image or PDF</span></h2>
     <div id="dropzone" class="dropzone" tabindex="0" role="button"
-         aria-label="ছবি বা PDF বেছে নিতে ট্যাপ করো, অথবা ফাইল টেনে এখানে ছাড়ো">
+         data-i18n-aria="dropzoneAria"
+         aria-label="Tap to choose an image or PDF, or drag files here">
       <p class="dz-icon" aria-hidden="true">🖼️📄</p>
-      <p><strong>ট্যাপ করে বেছে নাও</strong> অথবা ফাইল টেনে এখানে ছাড়ো</p>
-      <p class="muted">বই/খাতার ছবি, স্ক্রিনশট, একাধিক ছবি, টেক্সট PDF ও স্ক্যান করা PDF — সবই চলবে। কপি করা ছবি পেস্টও (Ctrl+V / লং-প্রেস → পেস্ট) করা যাবে।</p>
+      <p><strong data-i18n="dropzoneTap">Tap to choose</strong> <span data-i18n="dropzoneOr">or drag files here</span></p>
+      <p class="muted" data-i18n="dropzoneHint">Book/notebook photos, screenshots, multiple images, text PDFs and scanned PDFs — all work. You can also paste a copied image (Ctrl+V / long-press → Paste).</p>
     </div>
     <div class="btn-row">
-      <button id="btn-pick" class="btn btn-primary" type="button">📁 ফাইল বেছে নাও</button>
-      <button id="btn-camera" class="btn" type="button">📷 ক্যামেরায় ছবি তোলো</button>
+      <button id="btn-pick" class="btn btn-primary" type="button" data-i18n="btnPick">📁 Choose files</button>
+      <button id="btn-camera" class="btn" type="button" data-i18n="btnCamera">📷 Take a photo</button>
     </div>
     <input id="file-input" type="file" accept="image/*,application/pdf,.pdf" multiple hidden>
     <input id="camera-input" type="file" accept="image/*" capture="environment" hidden>
@@ -44,53 +53,53 @@
 
   <!-- 2. Settings -->
   <section class="card" aria-labelledby="h-settings">
-    <h2 id="h-settings"><span class="step">২</span> সেটিং</h2>
+    <h2 id="h-settings"><span class="step">2</span> <span data-i18n="stepSettings">Settings</span></h2>
 
     <div class="setting">
-      <label for="lang-select"><strong>ভাষা</strong></label>
+      <label for="lang-select"><strong data-i18n="ocrLanguage">Text language (OCR)</strong></label>
       <select id="lang-select">
-        <option value="ben+eng" selected>বাংলা + English (সাধারণ)</option>
-        <option value="ben">শুধু বাংলা</option>
-        <option value="eng">English only</option>
-        <option value="ara">শুধু আরবি (العربية)</option>
-        <option value="ara+eng">আরবি + English</option>
-        <option value="ara+ben">আরবি + বাংলা</option>
-        <option value="ben+eng+ara">তিনটেই: বাংলা + English + আরবি</option>
+        <option value="ben+eng" selected data-i18n="ocrLangBenEng">Bangla + English (default)</option>
+        <option value="ben" data-i18n="ocrLangBen">Bangla only</option>
+        <option value="eng" data-i18n="ocrLangEng">English only</option>
+        <option value="ara" data-i18n="ocrLangAra">Arabic only</option>
+        <option value="ara+eng" data-i18n="ocrLangAraEng">Arabic + English</option>
+        <option value="ara+ben" data-i18n="ocrLangAraBen">Arabic + Bangla</option>
+        <option value="ben+eng+ara" data-i18n="ocrLangAll">All three: Bangla + English + Arabic</option>
       </select>
-      <p class="muted">যত কম ভাষা, তত দ্রুত ও নির্ভুল। লেখায় যে ভাষা আছে শুধু সেটাই বেছে নাও। আরবি হরকত/তাশকিল (যবর-যের-পেশ) OCR-এ প্রায়ই বাদ পড়ে — কুরআনের লেখা হলে যাচাইয়ের তালিকা দিয়ে মিলিয়ে নিও।</p>
+      <p class="muted" data-i18n="ocrLangHint">Fewer languages = faster and more accurate. Choose only the language(s) actually in the text. Arabic harakat/tashkeel (diacritics) are often missed by OCR — for Quranic text, verify with the review list.</p>
     </div>
 
     <label class="toggle">
       <input type="checkbox" id="opt-clean" checked>
-      <span><strong>ছবি পরিষ্কার করা</strong><small>গ্রেস্কেল + কনট্রাস্ট বাড়ানো; ছোট ছবি বড় করা। সাধারণত ফল ভালো হয়।</small></span>
+      <span><strong data-i18n="optCleanTitle">Clean up image</strong><small data-i18n="optCleanHint">Grayscale + contrast boost; small images are enlarged. Usually improves results.</small></span>
     </label>
     <label class="toggle">
       <input type="checkbox" id="opt-threshold">
-      <span><strong>সাদা-কালো (থ্রেশহোল্ড)</strong><small>খুব হালকা/ঝাপসা লেখায় কখনো সাহায্য করে, আবার কখনো ক্ষতিও করে। ফল খারাপ হলে বন্ধ করে আবার চালাও।</small></span>
+      <span><strong data-i18n="optThresholdTitle">Black-and-white (threshold)</strong><small data-i18n="optThresholdHint">Sometimes helps with very faint/blurry text, sometimes hurts. If the result is worse, turn it off and run again.</small></span>
     </label>
 
     <div class="setting">
-      <label for="pdf-mode"><strong>PDF পড়ার ধরন</strong></label>
+      <label for="pdf-mode"><strong data-i18n="pdfModeLabel">How to read PDFs</strong></label>
       <select id="pdf-mode">
-        <option value="auto" selected>স্বয়ংক্রিয় (টেক্সট থাকলে হুবহু, না থাকলে OCR)</option>
-        <option value="text">শুধু টেক্সট লেয়ার (দ্রুত, OCR নয়)</option>
-        <option value="ocr">জোর করে OCR (প্রতিটি পৃষ্ঠা ছবি হিসেবে পড়ো)</option>
+        <option value="auto" selected data-i18n="pdfModeAuto">Automatic (exact text if present, otherwise OCR)</option>
+        <option value="text" data-i18n="pdfModeText">Text layer only (fast, no OCR)</option>
+        <option value="ocr" data-i18n="pdfModeOcr">Force OCR (read every page as an image)</option>
       </select>
-      <p class="muted">পুরনো বিজয় (Bijoy) ফন্টের PDF-এ টেক্সট লেয়ার আবর্জনা হয়ে আসে — স্বয়ংক্রিয় মোড সেটা ধরে OCR-এ চলে যায়।</p>
+      <p class="muted" data-i18n="pdfModeHint">In old Bijoy-font PDFs the text layer extracts as garbage — automatic mode detects that and switches to OCR.</p>
     </div>
 
     <div class="setting">
-      <label for="page-range"><strong>PDF পৃষ্ঠা</strong> <span class="muted">(খালি রাখলে সব পৃষ্ঠা)</span></label>
-      <input id="page-range" type="text" inputmode="numeric" placeholder="যেমন: 1-5, 8, 10-">
+      <label for="page-range"><strong data-i18n="pageRangeLabel">PDF pages</strong> <span class="muted" data-i18n="pageRangeHint">(leave empty for all pages)</span></label>
+      <input id="page-range" type="text" inputmode="numeric" data-i18n-placeholder="pageRangePlaceholder" placeholder="e.g. 1-5, 8, 10-">
     </div>
   </section>
 
   <!-- 3. Run -->
   <section class="card" aria-labelledby="h-run">
-    <h2 id="h-run"><span class="step">৩</span> লেখা বের করো</h2>
+    <h2 id="h-run"><span class="step">3</span> <span data-i18n="stepRun">Extract text</span></h2>
     <div class="btn-row">
-      <button id="btn-start" class="btn btn-primary btn-big" type="button" disabled>▶ শুরু করো</button>
-      <button id="btn-cancel" class="btn btn-danger" type="button" hidden>✖ থামাও</button>
+      <button id="btn-start" class="btn btn-primary btn-big" type="button" disabled data-i18n="btnStart">▶ Start</button>
+      <button id="btn-cancel" class="btn btn-danger" type="button" hidden data-i18n="btnCancel">✖ Stop</button>
     </div>
     <div id="progress-wrap" hidden>
       <div class="progress-track"><div id="progress-bar"></div></div>
@@ -101,59 +110,60 @@
 
   <!-- 4. Result -->
   <section class="card" id="result-card" aria-labelledby="h-result" hidden>
-    <h2 id="h-result"><span class="step">৪</span> ফলাফল <span id="result-stats" class="muted"></span></h2>
-    <p class="muted">লেখা এখানেই ঠিক করা যাবে। নিচে সন্দেহজনক শব্দের তালিকা আছে — ট্যাপ করলেই ঠিক করা যাবে।</p>
+    <h2 id="h-result"><span class="step">4</span> <span data-i18n="stepResult">Result</span> <span id="result-stats" class="muted"></span></h2>
+    <p class="muted" data-i18n="resultHint">You can edit the text right here. Doubtful words are listed below — tap one to fix it.</p>
     <textarea id="result" rows="14" spellcheck="false" dir="auto"
-      aria-label="OCR ফলাফল, এখানে সম্পাদনা করা যাবে"></textarea>
+      data-i18n-aria="resultAria"
+      aria-label="OCR result, editable here"></textarea>
     <div class="btn-row wrap">
-      <button id="btn-copy" class="btn btn-primary" type="button">📋 কপি করো</button>
+      <button id="btn-copy" class="btn btn-primary" type="button" data-i18n="btnCopy">📋 Copy</button>
       <button id="btn-download-txt" class="btn" type="button">⬇ .txt</button>
       <button id="btn-download-md" class="btn" type="button">⬇ .md</button>
-      <button id="btn-clear" class="btn" type="button">🗑 মুছে ফেলো</button>
+      <button id="btn-clear" class="btn" type="button" data-i18n="btnClear">🗑 Clear</button>
     </div>
 
     <div id="review" hidden>
-      <h3>🔍 যাচাই করো</h3>
-      <p class="muted">OCR কোনো ছবি/স্ক্যান থেকে ১০০% নির্ভুল হতে পারে না — তাই সন্দেহজনক শব্দগুলো এখানে দেখানো হচ্ছে। টেক্সট-টাইপ PDF থেকে পাওয়া লেখা হুবহু (exact) হয়।</p>
+      <h3 data-i18n="reviewTitle">🔍 Review</h3>
+      <p class="muted" data-i18n="reviewHint">OCR from an image/scan can never be 100% accurate — so doubtful words are shown here. Text from a text-based PDF is exact.</p>
       <div id="low-conf-wrap" hidden>
-        <h4>কম নিশ্চিত শব্দ (OCR নিজেই সন্দেহ করেছে)</h4>
+        <h4 data-i18n="lowConfTitle">Low-confidence words (OCR itself was unsure)</h4>
         <div id="low-conf-list" class="chip-list"></div>
       </div>
       <div id="unknown-wrap" hidden>
-        <h4>অভিধানে নেই এমন শব্দ</h4>
-        <p class="muted">সঠিক কিন্তু অপ্রচলিত শব্দও এখানে আসতে পারে। ঠিক থাকলে “অভিধানে যোগ করো” চাপো — পরেরবার আর দেখাবে না।</p>
+        <h4 data-i18n="unknownTitle">Words not in the dictionary</h4>
+        <p class="muted" data-i18n="unknownHint">Correct but uncommon words can appear here too. If a word is right, tap “Add to dictionary” — it will not be flagged again.</p>
         <div id="unknown-list" class="chip-list"></div>
       </div>
     </div>
   </section>
 
   <section class="card tips">
-    <h2>ভালো ফলের জন্য টিপস</h2>
+    <h2 data-i18n="tipsTitle">Tips for good results</h2>
     <ul>
-      <li>বই/খাতার ছবি সোজা করে, ভালো আলোতে, ঝাপসা না করে তোলো; পৃষ্ঠা যেন পুরো ফ্রেমে থাকে।</li>
-      <li>লেখা এক ভাষার হলে শুধু সেই ভাষাটাই বেছে নাও (শুধু বাংলা / English only / শুধু আরবি) — নির্ভুলতা বাড়ে, গতিও বাড়ে।</li>
-      <li>আরবি লেখায় হরকত/তাশকিল প্রায়ই ধরা পড়ে না; মূল বইয়ের সঙ্গে মিলিয়ে যাচাই করে নিও।</li>
-      <li>হাতের লেখা OCR-এ সাধারণত ভালো হয় না; ছাপানো লেখায় সবচেয়ে ভালো ফল পাওয়া যায়।</li>
-      <li>বড় PDF হলে পৃষ্ঠার রেঞ্জ দিয়ে ভাগে ভাগে করো — ফোনে অনেক পৃষ্ঠা OCR করতে সময় লাগতে পারে।</li>
+      <li data-i18n="tip1">Photograph book/notebook pages straight, in good light, without blur; keep the whole page in frame.</li>
+      <li data-i18n="tip2">If the text is in one language, choose only that language — accuracy and speed both improve.</li>
+      <li data-i18n="tip3">Arabic harakat/tashkeel are often not captured; verify against the original book.</li>
+      <li data-i18n="tip4">Handwriting usually OCRs poorly; printed text gives the best results.</li>
+      <li data-i18n="tip5">For a large PDF, process it in page ranges — OCRing many pages on a phone can take a while.</li>
     </ul>
   </section>
 </main>
 
 <footer>
-  <p>Local OCR · সম্পূর্ণ ফ্রি ও ওপেন সোর্স (MIT) · <span id="offline-note"></span></p>
+  <p><span data-i18n="footerText">Local OCR · completely free and open source (MIT)</span> · <span id="offline-note" data-i18n="offlineNote" hidden>Works offline after the first load.</span></p>
 </footer>
 
 <dialog id="fix-dialog">
   <form method="dialog">
-    <h3>শব্দ ঠিক করো</h3>
+    <h3 data-i18n="fixTitle">Fix word</h3>
     <p class="muted" id="fix-context"></p>
-    <label>সঠিক শব্দ
+    <label><span data-i18n="fixLabel">Correct word</span>
       <input id="fix-input" type="text" autocomplete="off">
     </label>
     <div class="btn-row wrap">
-      <button id="fix-replace" class="btn btn-primary" type="button">বদলে দাও</button>
-      <button id="fix-add-dict" class="btn" type="button">ঠিক আছে, অভিধানে যোগ করো</button>
-      <button class="btn" value="cancel" formmethod="dialog">বাতিল</button>
+      <button id="fix-replace" class="btn btn-primary" type="button" data-i18n="fixReplace">Replace</button>
+      <button id="fix-add-dict" class="btn" type="button" data-i18n="fixAddDict">It is correct, add to dictionary</button>
+      <button class="btn" value="cancel" formmethod="dialog" data-i18n="fixCancel">Cancel</button>
     </div>
   </form>
 </dialog>
