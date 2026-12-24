@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Local OCR — বাংলা + English + العربية | ছবি ও PDF থেকে লেখা</title>
+<meta name="description" content="ফোনের ব্রাউজারেই চলা সম্পূর্ণ লোকাল OCR: ছবি, স্ক্রিনশট ও PDF (টেক্সট ও স্ক্যান করা দুই ধরনেরই) থেকে বাংলা, English ও আরবি লেখা বের করুন। ছবি ডিভাইসের বাইরে যায় না।">
+<meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="app-header">
+  <div class="logo" aria-hidden="true">অ</div>
+  <div>
+    <h1>Local OCR</h1>
+    <p class="tagline">ছবি ও PDF থেকে বাংলা + English + আরবি লেখা</p>
+  </div>
+</header>
+
+<main>
+  <p class="privacy-badge">🔒 সব কাজ তোমার ফোনেই হয় — ছবি/PDF কোনো সার্ভারে যায় না। প্রথমবার ভাষার ফাইল ডাউনলোড হলে পরে অফলাইনেও চলবে।</p>
+
+  <!-- 1. Input -->
+  <section class="card" aria-labelledby="h-input">
+    <h2 id="h-input"><span class="step">১</span> ছবি বা PDF দাও</h2>
+    <div id="dropzone" class="dropzone" tabindex="0" role="button"
+         aria-label="ছবি বা PDF বেছে নিতে ট্যাপ করো, অথবা ফাইল টেনে এখানে ছাড়ো">
+      <p class="dz-icon" aria-hidden="true">🖼️📄</p>
+      <p><strong>ট্যাপ করে বেছে নাও</strong> অথবা ফাইল টেনে এখানে ছাড়ো</p>
+      <p class="muted">বই/খাতার ছবি, স্ক্রিনশট, একাধিক ছবি, টেক্সট PDF ও স্ক্যান করা PDF — সবই চলবে। কপি করা ছবি পেস্টও (Ctrl+V / লং-প্রেস → পেস্ট) করা যাবে।</p>
+    </div>
+    <div class="btn-row">
+      <button id="btn-pick" class="btn btn-primary" type="button">📁 ফাইল বেছে নাও</button>
+      <button id="btn-camera" class="btn" type="button">📷 ক্যামেরায় ছবি তোলো</button>
+    </div>
+    <input id="file-input" type="file" accept="image/*,application/pdf,.pdf" multiple hidden>
+    <input id="camera-input" type="file" accept="image/*" capture="environment" hidden>
+    <ul id="file-list" class="file-list"></ul>
+  </section>
+
+  <!-- 2. Settings -->
+  <section class="card" aria-labelledby="h-settings">
+    <h2 id="h-settings"><span class="step">২</span> সেটিং</h2>
+
+    <div class="setting">
+      <label for="lang-select"><strong>ভাষা</strong></label>
+      <select id="lang-select">
+        <option value="ben+eng" selected>বাংলা + English (সাধারণ)</option>
+        <option value="ben">শুধু বাংলা</option>
+        <option value="eng">English only</option>
+        <option value="ara">শুধু আরবি (العربية)</option>
+        <option value="ara+eng">আরবি + English</option>
+        <option value="ara+ben">আরবি + বাংলা</option>
+        <option value="ben+eng+ara">তিনটেই: বাংলা + English + আরবি</option>
+      </select>
+      <p class="muted">যত কম ভাষা, তত দ্রুত ও নির্ভুল। লেখায় যে ভাষা আছে শুধু সেটাই বেছে নাও। আরবি হরকত/তাশকিল (যবর-যের-পেশ) OCR-এ প্রায়ই বাদ পড়ে — কুরআনের লেখা হলে যাচাইয়ের তালিকা দিয়ে মিলিয়ে নিও।</p>
+    </div>
+
+    <label class="toggle">
+      <input type="checkbox" id="opt-clean" checked>
+      <span><strong>ছবি পরিষ্কার করা</strong><small>গ্রেস্কেল + কনট্রাস্ট বাড়ানো; ছোট ছবি বড় করা। সাধারণত ফল ভালো হয়।</small></span>
+    </label>
+    <label class="toggle">
+      <input type="checkbox" id="opt-threshold">
+      <span><strong>সাদা-কালো (থ্রেশহোল্ড)</strong><small>খুব হালকা/ঝাপসা লেখায় কখনো সাহায্য করে, আবার কখনো ক্ষতিও করে। ফল খারাপ হলে বন্ধ করে আবার চালাও।</small></span>
+    </label>
+
+    <div class="setting">
+      <label for="pdf-mode"><strong>PDF পড়ার ধরন</strong></label>
+      <select id="pdf-mode">
+        <option value="auto" selected>স্বয়ংক্রিয় (টেক্সট থাকলে হুবহু, না থাকলে OCR)</option>
+        <option value="text">শুধু টেক্সট লেয়ার (দ্রুত, OCR নয়)</option>
+        <option value="ocr">জোর করে OCR (প্রতিটি পৃষ্ঠা ছবি হিসেবে পড়ো)</option>
+      </select>
+      <p class="muted">পুরনো বিজয় (Bijoy) ফন্টের PDF-এ টেক্সট লেয়ার আবর্জনা হয়ে আসে — স্বয়ংক্রিয় মোড সেটা ধরে OCR-এ চলে যায়।</p>
+    </div>
+
+    <div class="setting">
+      <label for="page-range"><strong>PDF পৃষ্ঠা</strong> <span class="muted">(খালি রাখলে সব পৃষ্ঠা)</span></label>
+      <input id="page-range" type="text" inputmode="numeric" placeholder="যেমন: 1-5, 8, 10-">
+    </div>
+  </section>
+
+  <!-- 3. Run -->
+  <section class="card" aria-labelledby="h-run">
+    <h2 id="h-run"><span class="step">৩</span> লেখা বের করো</h2>
+    <div class="btn-row">
+      <button id="btn-start" class="btn btn-primary btn-big" type="button" disabled>▶ শুরু করো</button>
+      <button id="btn-cancel" class="btn btn-danger" type="button" hidden>✖ থামাও</button>
+    </div>
+    <div id="progress-wrap" hidden>
+      <div class="progress-track"><div id="progress-bar"></div></div>
+      <p id="progress-text" class="muted" role="status" aria-live="polite"></p>
+    </div>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <!-- 4. Result -->
+  <section class="card" id="result-card" aria-labelledby="h-result" hidden>
+    <h2 id="h-result"><span class="step">৪</span> ফলাফল <span id="result-stats" class="muted"></span></h2>
+    <p class="muted">লেখা এখানেই ঠিক করা যাবে। নিচে সন্দেহজনক শব্দের তালিকা আছে — ট্যাপ করলেই ঠিক করা যাবে।</p>
+    <textarea id="result" rows="14" spellcheck="false" dir="auto"
+      aria-label="OCR ফলাফল, এখানে সম্পাদনা করা যাবে"></textarea>
+    <div class="btn-row wrap">
+      <button id="btn-copy" class="btn btn-primary" type="button">📋 কপি করো</button>
+      <button id="btn-download-txt" class="btn" type="button">⬇ .txt</button>
+      <button id="btn-download-md" class="btn" type="button">⬇ .md</button>
+      <button id="btn-clear" class="btn" type="button">🗑 মুছে ফেলো</button>
+    </div>
+
+    <div id="review" hidden>
+      <h3>🔍 যাচাই করো</h3>
+      <p class="muted">OCR কোনো ছবি/স্ক্যান থেকে ১০০% নির্ভুল হতে পারে না — তাই সন্দেহজনক শব্দগুলো এখানে দেখানো হচ্ছে। টেক্সট-টাইপ PDF থেকে পাওয়া লেখা হুবহু (exact) হয়।</p>
+      <div id="low-conf-wrap" hidden>
+        <h4>কম নিশ্চিত শব্দ (OCR নিজেই সন্দেহ করেছে)</h4>
+        <div id="low-conf-list" class="chip-list"></div>
+      </div>
+      <div id="unknown-wrap" hidden>
+        <h4>অভিধানে নেই এমন শব্দ</h4>
+        <p class="muted">সঠিক কিন্তু অপ্রচলিত শব্দও এখানে আসতে পারে। ঠিক থাকলে “অভিধানে যোগ করো” চাপো — পরেরবার আর দেখাবে না।</p>
+        <div id="unknown-list" class="chip-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card tips">
+    <h2>ভালো ফলের জন্য টিপস</h2>
+    <ul>
+      <li>বই/খাতার ছবি সোজা করে, ভালো আলোতে, ঝাপসা না করে তোলো; পৃষ্ঠা যেন পুরো ফ্রেমে থাকে।</li>
+      <li>লেখা এক ভাষার হলে শুধু সেই ভাষাটাই বেছে নাও (শুধু বাংলা / English only / শুধু আরবি) — নির্ভুলতা বাড়ে, গতিও বাড়ে।</li>
+      <li>আরবি লেখায় হরকত/তাশকিল প্রায়ই ধরা পড়ে না; মূল বইয়ের সঙ্গে মিলিয়ে যাচাই করে নিও।</li>
+      <li>হাতের লেখা OCR-এ সাধারণত ভালো হয় না; ছাপানো লেখায় সবচেয়ে ভালো ফল পাওয়া যায়।</li>
+      <li>বড় PDF হলে পৃষ্ঠার রেঞ্জ দিয়ে ভাগে ভাগে করো — ফোনে অনেক পৃষ্ঠা OCR করতে সময় লাগতে পারে।</li>
+    </ul>
+  </section>
+</main>
+
+<footer>
+  <p>Local OCR · সম্পূর্ণ ফ্রি ও ওপেন সোর্স (MIT) · <span id="offline-note"></span></p>
+</footer>
+
+<dialog id="fix-dialog">
+  <form method="dialog">
+    <h3>শব্দ ঠিক করো</h3>
+    <p class="muted" id="fix-context"></p>
+    <label>সঠিক শব্দ
+      <input id="fix-input" type="text" autocomplete="off">
+    </label>
+    <div class="btn-row wrap">
+      <button id="fix-replace" class="btn btn-primary" type="button">বদলে দাও</button>
+      <button id="fix-add-dict" class="btn" type="button">ঠিক আছে, অভিধানে যোগ করো</button>
+      <button class="btn" value="cancel" formmethod="dialog">বাতিল</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
