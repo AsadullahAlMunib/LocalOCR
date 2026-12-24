@@ -369,7 +369,7 @@ test('tidyPunctuation: U+09F7 and standalone pipe become danda in Bangla', () =>
 /* Lens-style overlay box mapping                                      */
 /* ------------------------------------------------------------------ */
 
-import { toOverlayBoxes, overlayFontSize, selectionBoxes, selectionText } from '../js/overlay.js';
+import { toOverlayBoxes, overlayFontSize, rangeBoxes, nearestBox, selectionText } from '../js/overlay.js';
 import { wordsFromBlocks } from '../js/text-utils.js';
 
 test('wordsFromBlocks keeps word bounding boxes', () => {
@@ -447,7 +447,7 @@ test('strategy reports overlay geometry for the winning attempt', async () => {
 });
 
 /* ------------------------------------------------------------------ */
-/* Selection: word / line / paragraph                                  */
+/* Free drag selection: arbitrary reading-order range                                  */
 /* ------------------------------------------------------------------ */
 
 function sampleBlocks() {
@@ -470,33 +470,48 @@ test('wordsFromBlocks carries line/paragraph identity and reading order', () => 
   assert.deepEqual(words.map((x) => x.paraId), [0, 0, 0, 0, 0, 1, 1]);
 });
 
-test('selectionBoxes picks the whole line or paragraph, in reading order', () => {
+test('rangeBoxes selects any drag range, forward or backward', () => {
   const boxes = toOverlayBoxes(wordsFromBlocks(sampleBlocks()),
     { width: 1000, height: 500, border: 0 });
-  assert.equal(boxes[0].lineId, 0);
-  assert.equal(selectionBoxes(boxes, boxes[1], 'word').length, 1);
+  // Partial line, mid-word to mid-word: exactly what was dragged over.
   assert.deepEqual(
-    selectionBoxes(boxes, boxes[1], 'line').map((b) => b.text),
-    ['আমি', 'বই', 'পড়ি']);
+    rangeBoxes(boxes, boxes[1], boxes[3]).map((b) => b.text),
+    ['বই', 'পড়ি', 'প্রতিদিন']);
+  // Dragging backwards selects the same range in reading order.
   assert.deepEqual(
-    selectionBoxes(boxes, boxes[3], 'paragraph').map((b) => b.text),
-    ['আমি', 'বই', 'পড়ি', 'প্রতিদিন', 'সকালে।']);
-  // Second paragraph does not leak into the first.
+    rangeBoxes(boxes, boxes[3], boxes[1]).map((b) => b.text),
+    ['বই', 'পড়ি', 'প্রতিদিন']);
+  // Single word, and a range crossing into the next paragraph.
+  assert.equal(rangeBoxes(boxes, boxes[2], boxes[2]).length, 1);
   assert.deepEqual(
-    selectionBoxes(boxes, boxes[5], 'paragraph').map((b) => b.text),
-    ['নতুন', 'অনুচ্ছেদ।']);
+    rangeBoxes(boxes, boxes[4], boxes[6]).map((b) => b.text),
+    ['সকালে।', 'নতুন', 'অনুচ্ছেদ।']);
+  assert.deepEqual(rangeBoxes(boxes, null, boxes[0]), []);
 });
 
-test('selectionText joins a wrapped sentence whole inside a paragraph', () => {
+test('nearestBox snaps empty-area points to the closest word', () => {
+  const boxes = [
+    { text: 'a', order: 0, left: 0, top: 0, width: 10, height: 10 },
+    { text: 'b', order: 1, left: 50, top: 0, width: 10, height: 10 },
+    { text: 'c', order: 2, left: 0, top: 50, width: 10, height: 10 },
+  ];
+  assert.equal(nearestBox(boxes, 55, 5).text, 'b');   // inside b
+  assert.equal(nearestBox(boxes, 30, 5).text, 'a');   // gap: nearer a
+  assert.equal(nearestBox(boxes, 5, 40).text, 'c');   // below a, nearer c
+  assert.equal(nearestBox([], 5, 5), null);
+});
+
+test('selectionText joins a wrapped sentence whole across lines', () => {
   const boxes = toOverlayBoxes(wordsFromBlocks(sampleBlocks()),
     { width: 1000, height: 500, border: 0 });
-  assert.equal(
-    selectionText(selectionBoxes(boxes, boxes[0], 'line'), 'line'),
+  assert.equal(selectionText(rangeBoxes(boxes, boxes[0], boxes[2])),
     'আমি বই পড়ি');
   // Line 1 wraps mid-sentence into line 2: one sentence, no line break.
-  assert.equal(
-    selectionText(selectionBoxes(boxes, boxes[0], 'paragraph'), 'paragraph'),
+  assert.equal(selectionText(rangeBoxes(boxes, boxes[0], boxes[4])),
     'আমি বই পড়ি প্রতিদিন সকালে।');
+  // Crossing a paragraph boundary keeps a blank line.
+  assert.equal(selectionText(rangeBoxes(boxes, boxes[3], boxes[6])),
+    'প্রতিদিন সকালে।\n\nনতুন অনুচ্ছেদ।');
 });
 
 test('selectionText keeps a line break after a finished sentence', () => {
@@ -507,7 +522,7 @@ test('selectionText keeps a line break after a finished sentence', () => {
     mk('wraps', 2, 5), mk('on.', 2, 6),
   ];
   assert.equal(
-    selectionText(boxes, 'paragraph'),
+    selectionText(boxes),
     'First sentence.\nSecond sentence here wraps on.');
 });
 
@@ -519,11 +534,13 @@ test('selectionText copies Arabic in reading order, not x-position', () => {
     { text: 'والجهل', lineId: 0, paraId: 0, order: 2, left: 15 },
     { text: 'ظلام', lineId: 1, paraId: 0, order: 3, left: 70 },
   ];
-  const unit = selectionBoxes(boxes, boxes[1], 'line');
-  assert.equal(selectionText(unit, 'line'), 'العلم نور والجهل');
+  // Dragging from the last-read word back to the first still copies
+  // in reading order.
+  assert.equal(selectionText(rangeBoxes(boxes, boxes[2], boxes[0])),
+    'العلم نور والجهل');
   // Shuffled input still comes out in reading order.
   const shuffled = [boxes[2], boxes[0], boxes[1]];
-  assert.equal(selectionText(shuffled, 'line'), 'العلم نور والجهل');
+  assert.equal(selectionText(shuffled), 'العلم نور والجهل');
 });
 
 test('selectionText hugs punctuation to its word', () => {
@@ -532,6 +549,6 @@ test('selectionText hugs punctuation to its word', () => {
     { text: 'গেল', lineId: 0, paraId: 0, order: 1 },
     { text: '।', lineId: 0, paraId: 0, order: 2 },
   ];
-  assert.equal(selectionText(boxes, 'line'), 'সে গেল।');
-  assert.equal(selectionText([], 'line'), '');
+  assert.equal(selectionText(boxes), 'সে গেল।');
+  assert.equal(selectionText([]), '');
 });
