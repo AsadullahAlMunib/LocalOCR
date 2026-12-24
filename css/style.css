@@ -34,7 +34,7 @@
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
-  font-family: "Noto Sans Bengali", "Hind Siliguri", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: "Noto Sans Bengali", "Hind Siliguri", "Noto Sans Arabic", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   background: var(--bg);
   color: var(--text);
   line-height: 1.65;
@@ -170,7 +170,7 @@ select, input[type="text"] {
 }
 .chip .conf { opacity: .75; font-size: .85em; }
 
-.tips ul { margin: 0; padding-left: 1.3em; }
+.tips ul { margin: 0; padding-inline-start: 1.3em; }
 .tips li { margin-bottom: 8px; }
 
 footer { text-align: center; color: var(--muted); padding: 10px 14px 34px; font-size: .92rem; }
@@ -188,3 +188,17 @@ dialog input { margin-top: 6px; }
 /* RTL (Arabic) result + review chips */
 #result { unicode-bidi: plaintext; text-align: start; }
 .chip { unicode-bidi: plaintext; }
+
+/* Interface-language dropdown in the header */
+.header-text { flex: 1; min-width: 0; }
+.ui-lang { flex: 0 0 auto; display: flex; flex-direction: column; gap: 2px; }
+.ui-lang label { font-size: .8rem; color: var(--muted); }
+.ui-lang select {
+  width: auto; min-height: 44px; padding: 8px 10px;
+  font: inherit; font-weight: 600; color: var(--text);
+  background: var(--card); border: 1.5px solid var(--border); border-radius: 12px;
+}
+@media (max-width: 480px) {
+  .app-header { flex-wrap: wrap; }
+  .ui-lang { flex-direction: row; align-items: center; gap: 8px; margin-inline-start: auto; }
+}
