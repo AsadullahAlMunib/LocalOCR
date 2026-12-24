@@ -10,7 +10,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="css/style.css?v=4">
+<link rel="stylesheet" href="css/style.css?v=5">
 </head>
 <body>
 <header class="app-header">
@@ -120,12 +120,7 @@
     </div>
 
     <div id="overlay-view">
-      <p class="muted" data-i18n="overlayHint">Choose Word, Line or Paragraph, then tap the text on the image. Amber words are doubtful — check them in the review list below.</p>
-      <div class="select-toggle" role="group" data-i18n-aria="selModeLabel" aria-label="Select word, line or paragraph">
-        <button class="select-btn active" type="button" data-mode="word" aria-pressed="true" data-i18n="selWord">Word</button>
-        <button class="select-btn" type="button" data-mode="line" aria-pressed="false" data-i18n="selLine">Line</button>
-        <button class="select-btn" type="button" data-mode="paragraph" aria-pressed="false" data-i18n="selPara">Paragraph</button>
-      </div>
+      <p class="muted" data-i18n="overlayHint">Drag across the words on the image to select as much as you want, like selecting text with a mouse. Tap a word to copy it. Amber words are doubtful — check them in the review list below.</p>
       <div id="overlay-list"></div>
       <div id="selection-bar" class="selection-bar" hidden>
         <p id="selection-preview" class="selection-preview" dir="auto"></p>
@@ -201,6 +196,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
-<script type="module" src="js/app.js?v=4"></script>
+<script type="module" src="js/app.js?v=5"></script>
 </body>
 </html>

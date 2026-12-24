@@ -18,7 +18,7 @@ downloaded once, it also works offline as an installable PWA.
 
 ## Features
 
-- 🔎 **Lens-style result**: recognized words appear on top of the image, right where they are — tap to select and copy a whole word, line or paragraph, zoom in/out, or switch to the plain text view to edit and copy everything
+- 🔎 **Lens-style result**: recognized words appear on top of the image, right where they are — drag across the words to select as much as you want — like selecting text with a mouse — tap a word to copy it, zoom in/out, or switch to the plain text view to edit and copy everything
 
 - **Images** — upload, camera capture, paste, drag-and-drop, and multiple
   images at once.
