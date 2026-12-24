@@ -34,7 +34,7 @@ export function toOverlayBoxes(words, geometry, lowThreshold = 75) {
     if (!text || !b) continue;
     const x0 = b.x0 - border, x1 = b.x1 - border;
     const y0 = b.y0 - border, y1 = b.y1 - border;
-    if (!(x1 > x0) || !(y1 > y0)) continue;
+    if (![x0, x1, y0, y1].every(Number.isFinite) || !(x1 > x0) || !(y1 > y0)) continue;
     const left = clampPct((x0 / width) * 100);
     const top = clampPct((y0 / height) * 100);
     const boxWidth = Math.min(100 - left, ((x1 - x0) / width) * 100);
@@ -108,6 +108,7 @@ export function rangeBoxes(boxes, from, to) {
  * forgiving instead of requiring pixel-perfect aim on a chip.
  */
 export function nearestBox(boxes, xPct, yPct) {
+  if (!Number.isFinite(xPct) || !Number.isFinite(yPct)) return null;
   let best = null;
   let bestDist = Infinity;
   for (const b of boxes ?? []) {

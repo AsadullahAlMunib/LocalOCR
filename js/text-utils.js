@@ -345,8 +345,9 @@ export function parsePageRange(input, total) {
       const n = Number(m[1]);
       if (n >= 1 && n <= total) pages.add(n);
     } else {
-      const from = m[1] ? Number(m[1]) : 1;
-      const to = m[2] ? Number(m[2]) : total;
+      let from = m[1] ? Number(m[1]) : 1;
+      let to = m[2] ? Number(m[2]) : total;
+      if (from > to) [from, to] = [to, from]; // reversed range: still clear intent
       for (let p = Math.max(1, from); p <= Math.min(total, to); p++) pages.add(p);
     }
   }
@@ -411,10 +412,26 @@ export function suggestCorrection(word, wordSet) {
     if (!script.test(cand)) continue;
     if (Math.abs([...cand].length - [...key].length) > maxDist) continue;
     const d = editDistance(key, cand, maxDist);
-    if (d < bestDist) { best = cand; bestDist = d; tied = false; }
-    else if (d === bestDist && cand !== best) tied = true;
+    if (d < bestDist - 0.01) { best = cand; bestDist = d; tied = false; }
+    else if (Math.abs(d - bestDist) <= 0.01 && cand !== best) tied = true;
   }
   return best && !tied && bestDist <= maxDist ? best : null;
+}
+
+// Letter pairs Tesseract commonly confuses in Bangla print (aspirated vs
+// plain, similar conjunct parts, vowel-sign lookalikes). Substituting one
+// of these costs half a normal edit, so a suggestion that only differs by
+// a known confusion beats an equally-distant unrelated word instead of
+// tying with it and being suppressed.
+const CONFUSION_PAIRS = [
+  'চছ', 'জঝ', 'টঠ', 'ডঢ', 'তথ', 'দধ', 'পফ', 'বভ', 'শষ', 'ষস', 'শস',
+  'নণ', 'মণ', 'রড়', 'য়য', 'ইঈ', 'উঊ', 'এঐ', 'ওঔ', 'িী', 'ুূ', 'েৈ', 'োৌ',
+  'ংঙ', 'ঃহ', 'ঁং', 'কখ', 'গঘ', 'ঞঙ', 'টত', 'ণন',
+];
+const CONFUSIONS = new Set();
+for (const pair of CONFUSION_PAIRS) {
+  const [a, b] = [...pair];
+  if (a && b) { CONFUSIONS.add(a + b); CONFUSIONS.add(b + a); }
 }
 
 function editDistance(a, b, cap) {
@@ -424,8 +441,13 @@ function editDistance(a, b, cap) {
     const cur = [i];
     let rowMin = i;
     for (let j = 1; j <= B.length; j++) {
-      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1,
-        prev[j - 1] + (A[i - 1] === B[j - 1] ? 0 : 1));
+      const sub = A[i - 1] === B[j - 1] ? 0
+        : CONFUSIONS.has(A[i - 1] + B[j - 1]) ? 0.5 : 1;
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + sub);
+      // Adjacent transposition (common OCR/typing slip) at reduced cost.
+      if (i > 1 && j > 1 && A[i - 1] === B[j - 2] && A[i - 2] === B[j - 1]) {
+        cur[j] = Math.min(cur[j], prev[j - 2] + 0.7);
+      }
       rowMin = Math.min(rowMin, cur[j]);
     }
     if (rowMin > cap) return cap + 1; // early exit: already too far

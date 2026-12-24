@@ -83,6 +83,7 @@ export function pickApkAsset(assets, abi) {
  */
 export function evaluateRelease(buildInfo, release, abiHint = null) {
   const current = buildInfo?.version;
+  if (release?.draft || release?.prerelease) return { state: 'unknown' };
   const latest = release?.tag_name;
   const cmp = compareVersions(latest, current);
   if (cmp === null) return { state: 'unknown' };

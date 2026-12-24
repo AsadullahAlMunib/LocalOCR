@@ -1,14 +1,14 @@
 import {
   formatOcrText, reconstructPdfText, detectGarbled, parsePageRange,
   findUnknownWords, lowConfidenceWords, suggestCorrection, wordsFromBlocks, toMarkdown,
-} from './text-utils.js?v=7';
-import { WORDLIST } from './wordlist.js?v=7';
-import { STRINGS, UI_LANGUAGES, DEFAULT_UI_LANGUAGE } from './i18n.js?v=7';
-import { rgbaToGray, grayToRgba, planScale, scoreOcrWords } from './preprocess.js?v=7';
-import { runOcrStrategy } from './ocr-strategy.js?v=7';
-import { toOverlayBoxes, overlayFontSize, rangeBoxes, nearestBox, selectionText } from './overlay.js?v=7';
-import { BUILD_INFO } from './build-info.js?v=7';
-import { RELEASES_API_URL, detectAbi, evaluateRelease } from './update.js?v=7';
+} from './text-utils.js?v=8';
+import { WORDLIST } from './wordlist.js?v=8';
+import { STRINGS, UI_LANGUAGES, DEFAULT_UI_LANGUAGE } from './i18n.js?v=8';
+import { rgbaToGray, grayToRgba, planScale, scoreOcrWords } from './preprocess.js?v=8';
+import { runOcrStrategy } from './ocr-strategy.js?v=8';
+import { toOverlayBoxes, overlayFontSize, rangeBoxes, nearestBox, selectionText } from './overlay.js?v=8';
+import { BUILD_INFO } from './build-info.js?v=8';
+import { RELEASES_API_URL, detectAbi, evaluateRelease } from './update.js?v=8';
 
 const PDFJS_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/build/pdf.min.mjs';
 const PDFJS_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/build/pdf.worker.min.mjs';
@@ -61,18 +61,26 @@ let selectionAnchor = null; // { section, box } drag/shift-click anchor
 let selectionState = null;  // { section, boxes } current range, for actions/handles
 let overlayUrls = [];     // object URLs to revoke when results are replaced
 
+const storageGet = (key) => {
+  try { return localStorage.getItem(key); } catch { return null; }
+};
+const storageSet = (key, value) => {
+  try { localStorage.setItem(key, value); } catch { /* full/blocked: non-fatal */ }
+};
 const personalDict = new Set((() => {
-  try { return JSON.parse(localStorage.getItem(PERSONAL_KEY) ?? '[]'); }
-  catch { return []; } // corrupted storage must not break startup
+  try {
+    const parsed = JSON.parse(storageGet(PERSONAL_KEY) ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter((w) => typeof w === 'string') : [];
+  } catch { return []; } // corrupted storage must not break startup
 })());
-const savePersonal = () => localStorage.setItem(PERSONAL_KEY, JSON.stringify([...personalDict]));
+const savePersonal = () => storageSet(PERSONAL_KEY, JSON.stringify([...personalDict]));
 
 /* ---------------- interface language (i18n) ---------------- */
 
 // Interface language is separate from the OCR text language (langSelect).
 // Default is English; the choice is remembered on this device.
-let uiLang = UI_LANGUAGES.includes(localStorage.getItem(UI_LANG_KEY))
-  ? localStorage.getItem(UI_LANG_KEY)
+let uiLang = UI_LANGUAGES.includes(storageGet(UI_LANG_KEY))
+  ? storageGet(UI_LANG_KEY)
   : DEFAULT_UI_LANGUAGE;
 
 /** Translate a UI string key, filling {placeholders} from params. */
@@ -83,7 +91,7 @@ function t(key, params = {}) {
 
 function applyLanguage(next) {
   uiLang = UI_LANGUAGES.includes(next) ? next : DEFAULT_UI_LANGUAGE;
-  localStorage.setItem(UI_LANG_KEY, uiLang);
+  storageSet(UI_LANG_KEY, uiLang);
   const root = document.documentElement;
   root.lang = uiLang;
   root.dir = uiLang === 'ar' ? 'rtl' : 'ltr';
@@ -124,6 +132,7 @@ function kindOf(file) {
 }
 
 function addFiles(fileList) {
+  if (running) return; // a run works on a snapshot; add files after it ends
   let added = 0, skipped = 0, empty = 0, tooLarge = 0;
   for (const file of fileList) {
     if (!file.size) { empty++; continue; }
@@ -138,10 +147,14 @@ function addFiles(fileList) {
     added++;
   }
   renderQueue();
-  if (added) setStatus(t('filesAdded', { n: added }), 'ok');
-  if (skipped) setStatus(t('filesSkipped', { n: skipped }), 'error');
-  if (empty) setStatus(t('filesEmpty', { n: empty }), 'error');
-  if (tooLarge) setStatus(t('filesTooLarge', { n: tooLarge }), 'error');
+  const parts = [];
+  if (added) parts.push(t('filesAdded', { n: added }));
+  if (skipped) parts.push(t('filesSkipped', { n: skipped }));
+  if (empty) parts.push(t('filesEmpty', { n: empty }));
+  if (tooLarge) parts.push(t('filesTooLarge', { n: tooLarge }));
+  if (parts.length) {
+    setStatus(parts.join(' '), skipped || empty || tooLarge ? 'error' : 'ok');
+  }
 }
 
 function renderQueue() {
@@ -159,7 +172,9 @@ function renderQueue() {
       </div>
       <button class="remove" type="button" aria-label="${t('removeFileAria')}">✖</button>`;
     li.querySelector('.name').textContent = item.file.name || t('pastedImageName');
+    li.querySelector('.remove').disabled = running;
     li.querySelector('.remove').addEventListener('click', () => {
+      if (running) return;
       if (item.url) URL.revokeObjectURL(item.url);
       queue = queue.filter((q) => q.id !== item.id);
       renderQueue();
@@ -259,14 +274,22 @@ async function grayToBlob({ gray, width, height }) {
 
 /* ---------------- OCR worker ---------------- */
 
+async function resetWorker() {
+  const old = worker;
+  worker = null;
+  workerLang = null;
+  progressCallback = null;
+  if (old) await old.terminate().catch(() => {});
+}
+
 async function getWorker() {
   if (worker && workerLang === lang) return worker;
-  if (worker) { await worker.terminate().catch(() => {}); worker = null; }
+  await resetWorker();
   if (typeof Tesseract === 'undefined') {
     throw new Error(t('ocrLibMissing'));
   }
   setStatus(t('enginePreparing'));
-  worker = await Tesseract.createWorker(lang, 1, {
+  const created = await Tesseract.createWorker(lang, 1, {
     cacheMethod: 'write', // language data cached in IndexedDB -> offline next time
     logger: (m) => {
       if (m.status === 'recognizing text') progressCallback?.(m.progress);
@@ -275,6 +298,11 @@ async function getWorker() {
       }
     },
   });
+  if (cancelled) { // Stop was pressed while the engine was loading
+    await created.terminate().catch(() => {});
+    throw new Error(t('stopped'));
+  }
+  worker = created;
   workerLang = lang;
   return worker;
 }
@@ -282,6 +310,20 @@ async function getWorker() {
 async function recognizeBlob(blob, onProgress) {
   progressCallback = onProgress;
   const w = await getWorker();
+  try {
+    return await recognizeWith(w, blob);
+  } catch (err) {
+    // A crashed/hung worker must not poison the next run: drop it so the
+    // next attempt builds a fresh engine, and say so in plain words.
+    await resetWorker();
+    if (cancelled) throw err;
+    throw new Error(t('workerFailed'));
+  } finally {
+    progressCallback = null;
+  }
+}
+
+async function recognizeWith(w, blob) {
   // Reset parameters before every recognition. Measured: a reused
   // Tesseract worker's adaptive classifier drifts across images/pages
   // and later reads degrade badly (two-column page 100% -> 43%, vocalised
@@ -306,7 +348,7 @@ async function recognizeBlob(blob, onProgress) {
  * when the first pass reads weakly (all part of the clean-up option).
  * Only the winning attempt's words go to the review list.
  */
-async function ocrGray(gray, width, height, onProgress) {
+async function ocrGray(gray, width, height, onProgress, collect = true) {
   const clean = els.optClean.checked;
   const threshold = els.optThreshold.checked ? 'otsu' : 'none';
   const res = await runOcrStrategy(gray, width, height, { clean, threshold },
@@ -316,8 +358,8 @@ async function ocrGray(gray, width, height, onProgress) {
         if (cancelled) throw new Error(t('stopped'));
       },
     });
-  collectedWords.push(...res.words);
-  return { text: res.text, words: res.words, overlay: res.overlay };
+  if (collect) collectedWords.push(...res.words);
+  return { text: res.text, words: res.words, overlay: res.overlay, score: res.score };
 }
 
 /**
@@ -410,35 +452,61 @@ async function ocrImageFile(file, onProgress) {
 
 async function getPdfjs() {
   if (pdfjsLib) return pdfjsLib;
-  pdfjsLib = await import(PDFJS_URL);
+  try {
+    pdfjsLib = await import(PDFJS_URL);
+  } catch {
+    pdfjsLib = null; // allow a later retry once back online
+    throw new Error(t('pdfLibMissing'));
+  }
   pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
   return pdfjsLib;
 }
 
 async function ocrPdfPage(page, onProgress) {
   const base = page.getViewport({ scale: 1 });
-  // Target ~300 DPI, but cap total pixels so a phone does not run out of memory.
-  let scale = 300 / 72;
-  const maxPixels = 9_000_000;
-  if (base.width * scale * base.height * scale > maxPixels) {
-    scale = Math.sqrt(maxPixels / (base.width * base.height));
-  }
-  const viewport = page.getViewport({ scale });
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.floor(viewport.width);
-  canvas.height = Math.floor(viewport.height);
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  await page.render({ canvasContext: ctx, viewport }).promise;
+  // One render + OCR pass at a pixel cap. Target ~300 DPI, but the cap
+  // is what really decides on large pages: a 1191x1684 pt book page at
+  // the 9 MP cap renders at only ~153 effective DPI.
+  const renderPass = async (maxPixels, targetDpi) => {
+    let scale = targetDpi / 72;
+    let capped = false;
+    if (base.width * scale * base.height * scale > maxPixels) {
+      scale = Math.sqrt(maxPixels / (base.width * base.height));
+      capped = true;
+    }
+    const viewport = page.getViewport({ scale });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.floor(viewport.width);
+    canvas.height = Math.floor(viewport.height);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    try {
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      const { gray, width, height } = canvasToGray(canvas);
+      const ocr = await ocrGray(gray, width, height, onProgress, false);
+      // Display copy from the still-live colour render, then free it.
+      const overlay = await buildOverlay(canvas, canvas.width, canvas.height, ocr)
+        .catch(() => null);
+      return { ocr, overlay, capped };
+    } finally {
+      canvas.width = canvas.height = 0; // free the render even on error/cancel
+    }
+  };
 
-  const { gray, width, height } = canvasToGray(canvas);
-  const ocr = await ocrGray(gray, width, height, onProgress);
-  // Display copy from the still-live colour render, then free it.
-  const overlay = await buildOverlay(canvas, canvas.width, canvas.height, ocr)
-    .catch(() => null);
-  canvas.width = canvas.height = 0;
-  return { text: ocr.text, overlay };
+  let best = await renderPass(9_000_000, 300);
+  const s = best.ocr.score;
+  // Adaptive second pass, measured on real book pages: a sparse/weak
+  // page re-rendered larger read far better (mean confidence 65 -> 83,
+  // several words fixed), while dense pages gained nothing and cost
+  // time/memory — so only sparse weak pages retry, at a raised cap,
+  // and the retry must win on confidentChars to replace the first read.
+  if (best.capped && s && s.words > 0 && s.words <= 60 && s.meanConfidence < 75) {
+    const retry = await renderPass(14_000_000, 450);
+    if (retry.ocr.score.confidentChars > s.confidentChars) best = retry;
+  }
+  collectedWords.push(...best.ocr.words);
+  return { text: best.ocr.text, overlay: best.overlay };
 }
 
 /**
@@ -464,6 +532,10 @@ async function processPdf(file, report) {
     throw new Error(t('pdfOpenFailed', { name: file.name }));
   }
   const pages = parsePageRange(els.pageRange.value, pdf.numPages);
+  if (!pages.length) {
+    await pdf.destroy().catch(() => {});
+    throw new Error(t('pageRangeInvalid', { name: file.name, total: pdf.numPages }));
+  }
   const mode = els.pdfMode.value;
   const sections = [];
   let textPages = 0, ocrPages = 0, garbledPages = 0;
@@ -471,7 +543,9 @@ async function processPdf(file, report) {
     for (let i = 0; i < pages.length; i++) {
       if (cancelled) break;
       const pageNo = pages[i];
-      const page = await pdf.getPage(pageNo);
+      let page = null;
+      try {
+      page = await pdf.getPage(pageNo);
       const label = t('pageLabel', { name: file.name, page: pageNo, total: pdf.numPages });
       let text = '';
       let source = 'ocr';
@@ -516,7 +590,18 @@ async function processPdf(file, report) {
         source,
         overlay,
       });
-      page.cleanup();
+      } catch (err) {
+        if (cancelled) throw err;
+        console.error(err);
+        sections.push({
+          title: pdf.numPages > 1 ? t('pageTitle', { page: pageNo }) : null,
+          text: t('pageFailed', { page: pageNo, message: err?.message ?? err }),
+          source: 'none',
+          overlay: null,
+        });
+      } finally {
+        page?.cleanup();
+      }
     }
   } finally {
     await pdf.destroy().catch(() => {});
@@ -529,8 +614,19 @@ async function processPdf(file, report) {
 els.btnCancel.addEventListener('click', async () => {
   cancelled = true;
   setStatus(t('stopping'));
-  if (worker) { await worker.terminate().catch(() => {}); worker = null; workerLang = null; }
+  await resetWorker();
 });
+
+// Controls that must not change mid-run: the run reads them as it goes,
+// so changing language/settings/queue halfway would mix two jobs.
+const runLockedControls = () => [
+  els.btnPick, els.btnCamera, els.langSelect, els.optClean,
+  els.optThreshold, els.pdfMode, els.pageRange,
+];
+function setRunLocked(locked) {
+  for (const el of runLockedControls()) el.disabled = locked;
+  renderQueue(); // remove buttons follow the running flag too
+}
 
 els.btnStart.addEventListener('click', async () => {
   if (running || !queue.length) return;
@@ -538,18 +634,20 @@ els.btnStart.addEventListener('click', async () => {
   cancelled = false;
   collectedWords = [];
   revokeOverlayUrls();
+  const runQueue = [...queue]; // snapshot: later edits cannot disturb this run
   els.btnStart.disabled = true;
   els.btnCancel.hidden = false;
+  setRunLocked(true);
   setStatus('');
   setProgress(0, t('starting'));
 
   const outSections = [];
   const notes = [];
   try {
-    for (let fi = 0; fi < queue.length; fi++) {
+    for (let fi = 0; fi < runQueue.length; fi++) {
       if (cancelled) break;
-      const item = queue[fi];
-      const fileFrac = (inner) => (fi + inner) / queue.length;
+      const item = runQueue[fi];
+      const fileFrac = (inner) => (fi + inner) / runQueue.length;
 
       try {
         if (item.kind === 'image') {
@@ -557,13 +655,13 @@ els.btnStart.addEventListener('click', async () => {
           const imgOcr = await ocrImageFile(item.file, (p) =>
             setProgress(fileFrac(p), t('imageOcrProgress', { name: item.file.name, pct: Math.round(p * 100) })));
           outSections.push({
-            title: queue.length > 1 ? item.file.name : null,
+            title: runQueue.length > 1 ? item.file.name : null,
             text: imgOcr.text || t('noTextFoundImage'),
             overlay: imgOcr.overlay,
           });
         } else {
           const res = await processPdf(item.file, (inner, label) => setProgress(fileFrac(inner), label));
-          if (queue.length > 1) outSections.push({ title: item.file.name, text: '' });
+          if (runQueue.length > 1) outSections.push({ title: item.file.name, text: '' });
           outSections.push(...res.sections);
           if (res.textPages) notes.push(t('noteTextPages', { n: res.textPages }));
           if (res.ocrPages) notes.push(t('noteOcrPages', { n: res.ocrPages }));
@@ -574,7 +672,7 @@ els.btnStart.addEventListener('click', async () => {
         // One corrupt/unsupported file must not lose the whole batch.
         console.error(err);
         outSections.push({
-          title: queue.length > 1 ? item.file.name : null,
+          title: runQueue.length > 1 ? item.file.name : null,
           text: t('fileFailed', { name: item.file.name, message: err?.message ?? err }),
         });
         notes.push(t('noteFileFailed', { name: item.file.name }));
@@ -599,6 +697,7 @@ els.btnStart.addEventListener('click', async () => {
   } finally {
     running = false;
     els.btnCancel.hidden = true;
+    setRunLocked(false);
     els.btnStart.disabled = queue.length === 0;
   }
 });
@@ -619,17 +718,23 @@ function showToast(message) {
 }
 
 async function copyText(text, toastMessage) {
+  let ok = false;
   try {
     await navigator.clipboard.writeText(text);
+    ok = true;
   } catch {
     const ta = document.createElement('textarea');
     ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
     document.body.append(ta);
     ta.select();
-    document.execCommand?.('copy');
+    try { ok = document.execCommand?.('copy') === true; } catch { ok = false; }
     ta.remove();
   }
-  if (toastMessage) showToast(toastMessage);
+  // Never claim "Copied" when nothing was copied.
+  if (toastMessage) showToast(ok ? toastMessage : t('copyFailed'));
+  return ok;
 }
 
 /* Lens-style overlay: one card per image / OCR'd PDF page, words
@@ -802,7 +907,12 @@ function attachDragSelection(stage, section) {
     navigator.vibrate?.(10);
   };
   stage.addEventListener('pointerup', finish);
-  stage.addEventListener('pointercancel', finish);
+  stage.addEventListener('pointercancel', (e) => {
+    activePointers.delete(e.pointerId);
+    if (activePointers.size < 2) pinch = null;
+    if (drag?.pointerId === e.pointerId) drag = null; // aborted: no tap action
+    suppressClickUntil = Date.now() + 400;
+  });
 
   // Chips stay real buttons for keyboard users: Enter/Space fires a
   // click with detail 0 (pointer taps are handled above and the
@@ -1045,7 +1155,7 @@ function openFix(word, context, suggestion = null) {
   // Prefill the dictionary suggestion when there is one; the user
   // still decides — nothing is replaced until they tap Replace.
   els.fixInput.value = suggestion ?? word;
-  els.fixDialog.showModal();
+  if (!els.fixDialog.open) els.fixDialog.showModal();
   els.fixInput.focus();
   els.fixInput.select();
 }
@@ -1126,6 +1236,7 @@ async function checkForUpdates(manual) {
   try {
     const res = await fetch(RELEASES_API_URL, {
       headers: { Accept: 'application/vnd.github+json' },
+      signal: AbortSignal.timeout?.(10000),
     });
     if (!res.ok) throw new Error(`releases API ${res.status}`);
     const abi = detectAbi(
@@ -1169,8 +1280,10 @@ if ('serviceWorker' in navigator) {
   // reload once so the page never runs a mix of old/new files (the
   // stale-CSS overlay bug). sessionStorage guards against loops.
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (sessionStorage.getItem('local-ocr-sw-reloaded')) return;
-    sessionStorage.setItem('local-ocr-sw-reloaded', '1');
+    try {
+      if (sessionStorage.getItem('local-ocr-sw-reloaded')) return;
+      sessionStorage.setItem('local-ocr-sw-reloaded', '1');
+    } catch { return; } // storage blocked: never risk a reload loop
     location.reload();
   });
 }
