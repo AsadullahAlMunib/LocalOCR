@@ -1,94 +1,100 @@
-# Local OCR — বাংলা + English + العربية
+# LocalOCR — Bangla + English + Arabic OCR
 
-ফোনের ব্রাউজারেই চলা সম্পূর্ণ লোকাল OCR টুল। বই/খাতার ছবি, স্ক্রিনশট, একাধিক ছবি এবং
-দুই ধরনের PDF (টেক্সট-টাইপ ও স্ক্যান/ছবি-টাইপ, মিশ্র হলেও) থেকে **বাংলা, English ও আরবি**
-লেখা বের করে সাজিয়ে দেয়। **ছবি/PDF ডিভাইসের বাইরে যায় না** — কোনো সার্ভার, অ্যাকাউন্ট
-বা কার্ড লাগে না। প্রথমবার ভাষার ফাইল ডাউনলোড হলে পরে অফলাইনেও চলে (PWA)।
+**English** | [বাংলা](README_BN.md) | [العربية](README_AR.md)
 
-A fully local, in-browser OCR tool for **Bangla, English and Arabic**. Images and PDFs
-never leave the device. No server, account or card. Works offline after first load.
+A fully local, in-browser OCR tool for **Bangla, English and Arabic**. It extracts
+neatly formatted text from book/notebook photos, screenshots, multiple images, and
+both kinds of PDF (text-based and scanned/image-based, including mixed PDFs) —
+right in your phone's browser. **Images and PDFs never leave the device**: no
+server, no account, no card. After the first download of the language files it
+also works offline (PWA).
 
-## যা যা পারে / Features
+**Live demo:** https://asadullahalmunib.github.io/LocalOCR/
 
-- 📷 ছবি: আপলোড, ক্যামেরা, পেস্ট, ড্র্যাগ-ড্রপ, একাধিক ছবি একসাথে
-- 📄 PDF: প্রতিটি পৃষ্ঠায় আগে টেক্সট লেয়ার খোঁজে — থাকলে **হুবহু (exact)** লেখা;
-  না থাকলে বা নষ্ট (পুরনো বিজয় ফন্ট / আরবি presentation-form) হলে পৃষ্ঠা রেন্ডার করে OCR।
-  মিশ্র PDF-ও পৃষ্ঠা ধরে ধরে ঠিকভাবে পড়ে। পৃষ্ঠার রেঞ্জ দেওয়া যায় (যেমন `1-5, 8`)।
-- 🌐 ভাষা: বাংলা+English (ডিফল্ট), শুধু বাংলা, English, শুধু আরবি, আরবি+English,
-  আরবি+বাংলা, তিনটেই। কম ভাষা = দ্রুত ও বেশি নির্ভুল।
-- ✨ সাজানো ফলাফল: ভাঙা লাইন জোড়া, অনুচ্ছেদ/শিরোনাম/তালিকা সংরক্ষণ, দাঁড়ি (।) ও
-  আরবি যতিচিহ্ন (، ؟) ঠিক করা। আরবি ডান-থেকে-বামে (RTL) সঠিকভাবে দেখায়।
-- 🔍 যাচাই: OCR-এর কম-নিশ্চিত শব্দ ও অভিধানে-নেই শব্দ আলাদা করে দেখায়; ট্যাপ করে
-  ঠিক করা বা নিজের অভিধানে (ফোনেই সংরক্ষিত) যোগ করা যায়।
-- 📋 কপি ও ডাউনলোড (.txt / .md), সম্পাদনাযোগ্য ফলাফল।
-- 🖼️ ছবি পরিষ্কার করা (গ্রেস্কেল + কনট্রাস্ট, ছোট ছবি বড় করা); ঐচ্ছিক সাদা-কালো থ্রেশহোল্ড।
+## Features
 
-## সততার কথা / Honest limits
+- 📷 Images: upload, camera capture, paste, drag-and-drop, multiple images at once
+- 📄 PDFs: each page is checked for a text layer first — if present, the text is
+  extracted **exactly**; if missing or garbled (legacy Bijoy-font Bangla, Arabic
+  presentation forms), the page is rendered and OCR'd. Mixed PDFs are handled
+  page by page. Page ranges supported (e.g. `1-5, 8`).
+- 🌐 Languages: Bangla+English (default), Bangla only, English only, Arabic only,
+  Arabic+English, Arabic+Bangla, or all three. Fewer languages = faster and more
+  accurate.
+- ✨ Formatted output: wrapped lines joined, paragraphs/headings/lists preserved,
+  Bangla danda (।) and Arabic punctuation (، ؟) spacing fixed. Arabic is shown
+  correctly right-to-left (RTL).
+- 🔍 Review step: low-confidence OCR words and words missing from the dictionary
+  are flagged; tap to fix them or add them to your personal dictionary (stored
+  on the device only).
+- 📋 Editable result with copy and download (.txt / .md).
+- 🖼️ Image cleanup (grayscale + contrast, small images upscaled); optional
+  black-and-white threshold.
 
-- **টেক্সট-টাইপ PDF থেকে লেখা হুবহু পাওয়া যায়** (OCR নয়, সরাসরি টেক্সট)।
-- ছবি/স্ক্যান থেকে OCR **কখনোই ১০০% নির্ভুল হয় না** — তাই যাচাইয়ের ধাপটা রাখা হয়েছে।
-  পরিষ্কার ছাপানো লেখায় আমাদের টেস্টে ৯৬–১০০% অক্ষর-নির্ভুলতা পাওয়া গেছে (নিচে টেবিল)।
-- **আরবি হরকত/তাশকিল** (যবর-যের-পেশ) Tesseract প্রায়ই বাদ দেয় বা ভুল করে — পূর্ণ
-  তাশকিলসহ কুরআনের লেখা হলে অবশ্যই মূলের সঙ্গে মিলিয়ে যাচাই করো।
-- হাতের লেখা, ঝাপসা/বাঁকা ছবি, খুব ছোট ফন্টে ফল খারাপ হয়।
-- প্রথমবার OCR চালাতে ভাষার ফাইল ডাউনলোড লাগে (বাংলা ≈১.৪ MB, English ≈৩ MB,
-  আরবি ≈১.৭ MB + ইঞ্জিন); পরে ক্যাশ থেকে অফলাইনে চলে।
-- অনেক পৃষ্ঠার স্ক্যান PDF ফোনে ধীর হতে পারে — পৃষ্ঠার রেঞ্জ দিয়ে ভাগে ভাগে করো।
+## Honest limits
 
-## টেস্টের ফলাফল / Measured accuracy
+- **Text-based PDFs are extracted exactly** (direct text, no OCR).
+- OCR from images/scans is **never 100% error-free** — that is why the review
+  step exists. On clean printed samples our tests measured 96–100% character
+  accuracy (table below).
+- **Arabic harakat/tashkeel** (diacritics) are often missed or misread by
+  Tesseract — for fully vocalized Quranic text, always verify against the
+  original.
+- Handwriting, blurry/tilted photos and very small fonts give poor results.
+- The first OCR run downloads language files (Bangla ≈1.4 MB, English ≈3 MB,
+  Arabic ≈1.7 MB, plus the engine); afterwards it runs offline from cache.
+- Long scanned PDFs can be slow on a phone — process them in page ranges.
 
-নিজেদের বানানো নমুনায় (ছাপানো লেখা) সত্যি OCR চালিয়ে মাপা, অক্ষর-নির্ভুলতা:
+## Measured accuracy
 
-| নমুনা | ভাষা | নির্ভুলতা |
+Character accuracy from real OCR runs on our own synthetic printed samples:
+
+| Sample | Language | Accuracy |
 |---|---|---|
-| বাংলা ছবি | বাংলা | 99.59% |
-| বাংলা ছবি | বাংলা+English | 97.95% |
-| English ছবি | English | 100% |
-| বাংলা+English মিশ্র ছবি | বাংলা+English | 100% |
-| আরবি ছবি (হরকত ছাড়া) | আরবি | 96.88% |
-| আরবি ছবি (পূর্ণ হরকতসহ) | আরবি | 85.48% (হরকত বাদ দিলে 95.89%) |
-| আরবি+English ছবি | আরবি+English | 100% |
-| ফোনের ছবির মতো (বাঁকা, নয়েজ, কম কনট্রাস্ট) বাংলা | বাংলা | 98.77% |
-| টেক্সট PDF (বাংলা+English, ২ পৃষ্ঠা) | — | 100% (হুবহু) |
-| আরবি টেক্সট PDF | — | 100% (হুবহু) |
-| স্ক্যান PDF | বাংলা+English | 100% |
-| মিশ্র PDF (১ম পৃষ্ঠা টেক্সট, ২য় স্ক্যান আরবি) | আরবি | 98.58% |
+| Bangla image | Bangla | 99.59% |
+| Bangla image | Bangla+English | 97.95% |
+| English image | English | 100% |
+| Mixed Bangla+English image | Bangla+English | 100% |
+| Arabic image (no diacritics) | Arabic | 96.88% |
+| Arabic image (full harakat) | Arabic | 85.48% (95.89% ignoring diacritics) |
+| Arabic+English image | Arabic+English | 100% |
+| Photo-like Bangla (tilted, noise, low contrast) | Bangla | 98.77% |
+| Text PDF (Bangla+English, 2 pages) | — | 100% (exact) |
+| Arabic text PDF | — | 100% (exact) |
+| Scanned PDF | Bangla+English | 100% |
+| Mixed PDF (page 1 text, page 2 scanned Arabic) | Arabic | 98.58% |
 
-সাদা-কালো থ্রেশহোল্ড ওই ফোন-ছবির নমুনায় ফল খারাপ করেছে (97.56%), তাই ডিফল্ট বন্ধ।
+The black-and-white threshold made the photo-like sample worse (97.56%), so it
+is off by default.
 
-## GitHub Pages-এ প্রকাশ (ফোন থেকেই) / Publish on GitHub Pages
+## Publish on GitHub Pages
 
-1. এই রিপোর সব ফাইল GitHub-এ আপলোড করো (নিচের ধাপ দেখো)।
-2. রিপোতে **Settings → Pages**-এ যাও।
-3. **Build and deployment → Source: GitHub Actions** বেছে নাও।
-4. **Actions** ট্যাবে "Deploy to GitHub Pages" চলা শেষ হলে তোমার লিংক হবে
-   `https://<তোমার-ইউজারনেম>.github.io/<রিপোর-নাম>/`
-5. লিংকটা ফোনে খুলে ব্রাউজারের মেনু থেকে **"Add to Home screen"** করলে অ্যাপের মতো চলবে।
+This tool has no build step, so it can be published straight from the branch:
 
-### ফোনের ব্রাউজার দিয়ে আপলোড
-
-1. github.com-এ লগইন করে **+ → New repository**, নাম দাও `LocalOCR`, Public রাখো।
-2. রিপো পেজে **Add file → Upload files**।
-3. ZIP থেকে বের করা সব ফাইল/ফোল্ডার সিলেক্ট করে আপলোড করো, **Commit changes** চাপো।
-   (`.github` ফোল্ডারটা আপলোড না হলে Pages-এর Source হিসেবে "Deploy from a branch"
-   বেছে `main` ব্রাঞ্চের root দিলেও চলবে — এই টুলের কোনো build step নেই।)
+1. Upload all files of this repo to GitHub.
+2. Go to **Settings → Pages**.
+3. Under **Build and deployment**, choose **Source: Deploy from a branch**,
+   branch `main`, folder `/ (root)`, and save.
+4. Your link will be `https://<your-username>.github.io/<repo-name>/`
+5. Open the link on your phone and use the browser menu's
+   **"Add to Home screen"** to use it like an app.
 
 ## Development
 
-কোনো build step নেই — যেকোনো static server-এ চলবে:
+No build step — any static server works:
 
 ```bash
-python3 -m http.server 8000   # তারপর http://localhost:8000
+python3 -m http.server 8000   # then http://localhost:8000
 npm test                      # unit tests (node --test)
 ```
 
-OCR নির্ভুলতার টেস্ট (Node-এ, ব্রাউজারের একই লাইব্রেরি দিয়ে):
+OCR accuracy tests (in Node, with the same libraries as the browser):
 
 ```bash
 npm install
 pip install --target .pylibs reportlab
 python3 tests/make-samples.py
-# ভাষার ফাইল (ব্রাউজার CDN থেকে যেগুলো নামায়, হুবহু সেগুলোই):
+# language files (exactly the ones the browser downloads from the CDN):
 mkdir -p tests/tessdata
 for l in ben eng ara; do
   curl -L -o tests/tessdata/$l.traineddata.gz \
@@ -97,12 +103,15 @@ done
 npm run test:ocr
 ```
 
-## প্রযুক্তি / Tech
+Every push and pull request also runs the syntax check and unit tests
+automatically via GitHub Actions (`.github/workflows/test.yml`).
 
-[Tesseract.js](https://github.com/naptha/tesseract.js) 5.1.1 (OCR, CDN থেকে, ক্যাশ হয়) ·
-[pdf.js](https://mozilla.github.io/pdf.js/) 4.2.67 (PDF, CDN থেকে) · vanilla HTML/CSS/JS ·
-PWA (manifest + service worker)।
+## Tech
 
-## লাইসেন্স / License
+[Tesseract.js](https://github.com/naptha/tesseract.js) 5.1.1 (OCR, from CDN,
+cached) · [pdf.js](https://mozilla.github.io/pdf.js/) 4.2.67 (PDF, from CDN) ·
+vanilla HTML/CSS/JS · PWA (manifest + service worker).
 
-MIT — [LICENSE](LICENSE) দেখো।
+## License
+
+MIT — see [LICENSE](LICENSE).
