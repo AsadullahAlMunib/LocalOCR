@@ -364,3 +364,84 @@ test('tidyPunctuation: U+09F7 and standalone pipe become danda in Bangla', () =>
   assert.equal(tidyPunctuation('দাম ৩৬০ টাকা। | যোগাযোগ করো'), 'দাম ৩৬০ টাকা। যোগাযোগ করো');
   assert.equal(tidyPunctuation('ছাড়ে পাওয়া যাচ্ছে (২০% ছাড়) | যোগাযোগ: ০১৭'), 'ছাড়ে পাওয়া যাচ্ছে (২০% ছাড়)। যোগাযোগ: ০১৭');
 });
+
+/* ------------------------------------------------------------------ */
+/* Lens-style overlay box mapping                                      */
+/* ------------------------------------------------------------------ */
+
+import { toOverlayBoxes, overlayFontSize } from '../js/overlay.js';
+import { wordsFromBlocks } from '../js/text-utils.js';
+
+test('wordsFromBlocks keeps word bounding boxes', () => {
+  const words = wordsFromBlocks([{ paragraphs: [{ lines: [{ words: [
+    { text: 'hello', confidence: 96, bbox: { x0: 10, y0: 20, x1: 110, y1: 50 } },
+    { text: 'world', confidence: 40 },
+  ] }] }] }]);
+  assert.deepEqual(words[0].bbox, { x0: 10, y0: 20, x1: 110, y1: 50 });
+  assert.equal(words[1].bbox, null);
+});
+
+test('toOverlayBoxes subtracts the border and uses percentages', () => {
+  // Prepared image = 1000x500 source + 24px border each side.
+  const boxes = toOverlayBoxes([
+    { text: 'hello', confidence: 96, bbox: { x0: 124, y0: 74, x1: 324, y1: 124 } },
+  ], { width: 1000, height: 500, border: 24 });
+  assert.equal(boxes.length, 1);
+  assert.equal(boxes[0].left, 10);
+  assert.equal(boxes[0].top, 10);
+  assert.equal(boxes[0].width, 20);
+  assert.equal(boxes[0].height, 10);
+  assert.equal(boxes[0].low, false);
+});
+
+test('toOverlayBoxes flags low confidence and drops unusable words', () => {
+  const boxes = toOverlayBoxes([
+    { text: 'doubtful', confidence: 52, bbox: { x0: 0, y0: 0, x1: 100, y1: 40 } },
+    { text: 'nobox', confidence: 99, bbox: null },
+    { text: '  ', confidence: 99, bbox: { x0: 0, y0: 0, x1: 10, y1: 10 } },
+    { text: 'flat', confidence: 99, bbox: { x0: 5, y0: 5, x1: 5, y1: 20 } },
+  ], { width: 800, height: 600, border: 0 });
+  assert.equal(boxes.length, 1);
+  assert.equal(boxes[0].low, true);
+  assert.equal(boxes[0].confidence, 52);
+});
+
+test('toOverlayBoxes clamps boxes inside the image', () => {
+  const boxes = toOverlayBoxes([
+    { text: 'edge', confidence: 90, bbox: { x0: 950, y0: 480, x1: 1200, y1: 700 } },
+    { text: 'neg', confidence: 90, bbox: { x0: -50, y0: -20, x1: 100, y1: 60 } },
+  ], { width: 1000, height: 500, border: 0 });
+  assert.ok(boxes[0].left + boxes[0].width <= 100);
+  assert.ok(boxes[0].top + boxes[0].height <= 100);
+  assert.equal(boxes[1].left, 0);
+  assert.equal(boxes[1].top, 0);
+  assert.deepEqual(toOverlayBoxes([], { width: 0, height: 0 }), []);
+});
+
+test('overlayFontSize fills the box but stays readable', () => {
+  assert.equal(overlayFontSize(0), 12);
+  assert.equal(overlayFontSize(5), 9);      // floor for tiny boxes
+  assert.ok(overlayFontSize(24) > 18 && overlayFontSize(24) < 21);
+  assert.equal(overlayFontSize(200), 30);   // cap when zoomed far in
+});
+
+test('strategy reports overlay geometry for the winning attempt', async () => {
+  const seen = [];
+  const ocr = async (prepared) => {
+    seen.push(prepared);
+    return {
+      text: 'ok',
+      words: [{ text: 'ok', confidence: 95, bbox: { x0: 24, y0: 24, x1: 80, y1: 50 } }],
+      score: { words: 1, chars: 40, meanConfidence: 95, lowRatio: 0, confidentChars: 38 },
+    };
+  };
+  const gray = new Uint8ClampedArray(900 * 600).fill(255);
+  const res = await runOcrStrategy(gray, 900, 600, { clean: true }, ocr);
+  assert.equal(res.overlay.width, 900);
+  assert.equal(res.overlay.height, 600);
+  assert.equal(res.overlay.turns, 0);
+  assert.equal(res.overlay.border, 24);
+  const boxes = toOverlayBoxes(res.words, res.overlay);
+  assert.equal(boxes[0].left, 0);
+  assert.equal(boxes[0].top, 0);
+});
