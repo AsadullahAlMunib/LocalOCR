@@ -75,8 +75,13 @@ Everything DOM- and workflow-related:
   standard font data from the same pinned CDN version.
 - **Result views** — the default result is a Lens-style overlay: each
   OCR'd image/page is shown with its recognized words on top, at their
-  real positions; tapping a word copies it, doubtful words are amber,
-  and zoom widens the stage inside a scrollable frame. A toggle switches
+  real positions; doubtful words are amber and zoom widens the stage
+  inside a scrollable frame. Selection modes (Word / Line / Paragraph):
+  a tap copies the word, or selects the whole line/paragraph — all its
+  chips highlight together and a sticky selection bar previews the text
+  with Copy/Clear. Copying follows reading order (Arabic right-to-left),
+  and a paragraph joins wrapped lines with spaces so sentences stay
+  whole, keeping a line break after a finished sentence. A toggle switches
   to the plain text view (editable, copy/download). Text-layer PDF pages
   have no image, so they appear in the text view only.
 - **Result and review** — sections are joined with `===== title =====`
@@ -98,8 +103,10 @@ the source transformed exactly like the OCR pipeline transformed it
 "prepared" coordinates, which differ from that display image only by the
 white quiet-zone border. `toOverlayBoxes()` subtracts the border and
 expresses boxes as percentages, so chips track the image at any size or
-zoom. `js/ocr-strategy.js` reports the winning attempt's geometry
-(turns, skew, size, border) for this mapping.
+zoom. Boxes also carry block/paragraph/line identity and reading order
+(from `wordsFromBlocks()`), which `selectionBoxes()` / `selectionText()`
+use for line/paragraph selection. `js/ocr-strategy.js` reports the
+winning attempt's geometry (turns, skew, size, border) for this mapping.
 
 ### `js/text-utils.js` — pure text logic
 
