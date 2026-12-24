@@ -1,0 +1,200 @@
+# LocalOCR architecture
+
+LocalOCR is a static, client-only web app: plain HTML, CSS and JavaScript
+(ES modules), no framework and no build step. The two heavy dependencies —
+[Tesseract.js](https://github.com/naptha/tesseract.js) for OCR and
+[pdf.js](https://mozilla.github.io/pdf.js/) for PDFs — are loaded from a CDN
+at pinned versions and cached by the service worker, so after first use the
+app works fully offline. User documents are never sent anywhere; see
+[Privacy model](#privacy-model).
+
+## Overview
+
+```
+index.html ── loads ──► Tesseract.js (CDN, global `Tesseract`)
+     │                  js/app.js (ES module)
+     │                       ├── js/text-utils.js  (pure text logic)
+     │                       ├── js/i18n.js        (interface translations)
+     │                       └── js/wordlist.js    (spell-review wordlist)
+     └── registers ──► sw.js (service worker, offline cache)
+manifest.webmanifest ── PWA install metadata
+```
+
+Data flows in one direction: files enter a queue, are processed one at a
+time (images through the OCR pipeline, PDFs through the PDF pipeline, which
+may itself call the OCR pipeline per page), and the resulting text sections
+are assembled into the editable result, where the review step flags doubtful
+words.
+
+## Modules
+
+### `index.html` and `css/style.css`
+
+The single page: file dropzone/pickers, settings (OCR language, cleanup
+options, PDF mode, page range), progress, result and review areas, and the
+word-fix dialog. Static text is annotated with `data-i18n`,
+`data-i18n-aria` and `data-i18n-placeholder` attributes so `js/app.js` can
+localize it. The page loads Tesseract.js from the CDN as a classic script
+(global `Tesseract`) and `js/app.js` as an ES module.
+
+### `js/app.js` — application and orchestration
+
+Everything DOM- and workflow-related:
+
+- **Interface language** — `t(key, params)` looks up strings in
+  `js/i18n.js`, filling `{placeholder}` values, with English fallback.
+  `applyLanguage()` sets `lang`/`dir` on the document (Arabic is RTL),
+  re-renders all annotated elements and dynamic bits, and persists the
+  choice in `localStorage` (`local-ocr-ui-lang`). It deliberately leaves the
+  OCR result text and its content-based direction untouched.
+- **File queue** — accepts images and PDFs via file picker, camera input,
+  drag-and-drop and paste; classifies each file, shows thumbnails, and
+  supports removal. Files are held as `File` objects (plus object URLs for
+  image thumbnails) and processed sequentially, with a cancel button that
+  terminates the OCR worker.
+- **Image preprocessing** — pixel work lives in `js/preprocess.js` (pure
+  functions on grayscale buffers, shared with the Node benchmark): dark-mode
+  inversion, background-division lighting normalization, contrast stretch,
+  projection-profile deskew, white border padding, scale planning, and
+  adaptive/Otsu threshold variants. With cleanup off, the original file is
+  OCR'd exactly as-is.
+- **OCR attempt strategy** — `js/ocr-strategy.js` scores each pass by
+  confident characters; weak passes retry with an adaptive-threshold
+  variant, and sideways/upside-down pages are detected (projection-variance
+  ratio, then garbage-pass turns) and re-read in the correct orientation.
+  Worker parameters are reset before every recognition to prevent
+  adaptive-classifier drift across files and pages.
+- **OCR worker management** — a single Tesseract worker is created lazily
+  for the selected language combination (`ben`, `eng`, `ara` joined with
+  `+`), reused across files, and recreated when the language changes.
+  Language data is cached by Tesseract.js in IndexedDB
+  (`cacheMethod: 'write'`) for offline reuse. Progress events are routed to
+  the current file/page progress display.
+- **PDF orchestration** — pdf.js is imported lazily on first PDF use (so
+  image-only sessions never download it), with its worker, CMaps and
+  standard font data from the same pinned CDN version.
+- **Result and review** — sections are joined with `===== title =====`
+  headers, the result direction is set from the script balance (Arabic-
+  dominant → RTL, otherwise `auto`), and the review lists are rendered from
+  `lowConfidenceWords()` and `findUnknownWords()`. Tapping a flagged word
+  opens a dialog to replace it everywhere or add it to the personal
+  dictionary (`localStorage`, `local-ocr-personal-dict`). Copy uses the
+  Clipboard API with a fallback; downloads produce `ocr-result.txt` /
+  `ocr-result.md` (Markdown conversion via `toMarkdown()`, section headers
+  becoming `##`).
+- **PWA registration** — registers `sw.js` when available.
+
+### `js/text-utils.js` — pure text logic
+
+No DOM, no network: every export is unit-tested with `node --test`
+(`tests/text-utils.test.mjs`). It contains:
+
+- `normalizeSpaces()` / `tidyPunctuation()` — whitespace and bidi-control
+  cleanup; safe punctuation fixes (space before । ، ؟ etc., danda spacing,
+  `|` misread as danda in Bengali context). It never rewrites a word.
+- `formatOcrText()` — turns raw OCR output (hard line breaks everywhere)
+  into arranged text: wrapped paragraph lines are joined, paragraph breaks,
+  headings and bullet/numbered lists (including Bangla and Arabic-Indic
+  numerals) are preserved, list continuations stay attached.
+- `toMarkdown()` — normalizes list markers for the `.md` download.
+- `reconstructPdfText()` — rebuilds reading-order text from pdf.js text
+  items: groups items into lines by vertical position, orders items
+  left-to-right or right-to-left for Arabic-dominant lines, inserts spaces
+  where there is a real horizontal gap, detects headings by font size, and
+  inserts paragraph breaks on large vertical gaps.
+- `fixArabicOrder()` — detects visual-order (reversed) Arabic lines using a
+  plausibility score (definite article, ta marbuta, common function words)
+  and reverses them by grapheme-ish clusters so harakat stay attached to
+  their letters.
+- `detectGarbled()` — heuristic detection of unusable text layers: legacy
+  Bijoy/ANSI Bangla (character set, mixed-case words, Bengali without vowel
+  signs), Arabic presentation forms, and replacement/private-use
+  characters. Returns `{ garbled, score, reasons }`.
+- `parsePageRange()` — parses `1-5, 8, 10-` style input into a sorted page
+  list; empty input means all pages.
+- `findUnknownWords()` / `lowConfidenceWords()` / `wordsFromBlocks()` —
+  review helpers: dictionary lookup with Arabic diacritic stripping and
+  prefix handling, Tesseract confidence filtering (default threshold 75),
+  and flattening Tesseract's block output into a word list.
+- `levenshtein()` / `charAccuracy()` — accuracy measurement used by the OCR
+  test suite.
+
+### `js/i18n.js` — interface translations
+
+The only place non-English interface text lives. Exports `UI_LANGUAGES`
+(`en`, `bn`, `ar`), `DEFAULT_UI_LANGUAGE` (`en`) and `STRINGS`, one object
+per language with identical keys (97 at the time of writing). All code,
+comments and identifiers elsewhere are in English; the Bangla and Arabic
+strings here are translation data. Key parity across the three languages is
+a hard rule — see [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+### `js/wordlist.js` — spell-review wordlist
+
+A deliberately small bundled wordlist (roughly 440 Bangla, 680 English and
+190 Arabic words) exported as a single `WORDLIST` set, plus per-language
+counts. It catches obvious OCR mistakes while keeping the app light; a
+correct rare word may still be flagged, and the user can add it to their
+personal dictionary with one tap.
+
+### `sw.js` and `manifest.webmanifest` — PWA shell
+
+The manifest provides install metadata (name, icons, theme). The service
+worker precaches the app shell (`index.html`, CSS, the four JS modules,
+manifest, icons) under a versioned cache name, deletes older caches on
+activation, and runtime-caches same-origin GET requests plus the pinned CDN
+libraries and OCR language data (jsDelivr / tessdata / unpkg) cache-first,
+filling from the network on a miss. Bump the cache version in `sw.js`
+whenever shell files change.
+
+## OCR pipeline (images)
+
+1. The image file is decoded with `createImageBitmap` (falling back to the
+   original file if decoding fails).
+2. `preprocessToBlob()` applies the selected cleanup options and returns a
+   PNG blob, or `null` to use the original.
+3. The Tesseract worker recognizes the blob, returning text plus block data;
+   words with confidence scores are collected for the review step.
+4. `formatOcrText()` arranges the raw text into paragraphs, headings and
+   lists.
+
+## PDF pipeline
+
+For each selected page (page range parsed by `parsePageRange()`), depending
+on the PDF mode setting:
+
+- **Automatic (default)** — extract the text layer with pdf.js
+  (`getTextContent()`), rebuild it with `reconstructPdfText()`, and accept
+  it as exact text if it has enough content and `detectGarbled()` passes.
+  A garbled layer (e.g. Bijoy Bangla) or a missing layer falls through to
+  OCR.
+- **Text layer only** — always use the extracted text, warning if it looks
+  garbled; pages without a layer are reported as such.
+- **Force OCR** — skip the text layer entirely.
+
+OCR pages are rendered to a canvas at roughly 300 DPI (capped at about
+9 megapixels to protect phone memory), passed through the same
+preprocessing as images, recognized, and formatted. Pages are processed one
+at a time and freed (`page.cleanup()`, canvas reset) before the next, and
+the run reports how many pages were exact-text, OCR'd, or detected garbled.
+
+## Privacy model
+
+- Documents and extracted text exist only in page memory and in the result
+  box. Nothing is uploaded; there is no backend, account, analytics or
+  tracking code.
+- Persistent storage is limited to the device: interface-language choice
+  and personal dictionary in `localStorage`, Tesseract language data in
+  IndexedDB, and the service-worker cache.
+- The only network traffic is fetching the app's own static files and, on
+  first use, the pinned Tesseract.js/pdf.js libraries and language data
+  from the CDN. Those requests contain no document content.
+
+## Tests
+
+- `tests/text-utils.test.mjs` — unit tests for the pure text logic
+  (`npm test`), run in CI with the syntax check (`npm run check`) on every
+  push and pull request.
+- `tests/ocr-accuracy.mjs` — end-to-end accuracy measurement in Node using
+  the same Tesseract.js/pdf.js versions and language data as the browser,
+  against synthetic printed samples generated by `tests/make-samples.py`
+  (`npm run test:ocr`). The numbers in the READMEs come from this suite.
