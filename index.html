@@ -10,7 +10,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="css/style.css?v=3">
+<link rel="stylesheet" href="css/style.css?v=4">
 </head>
 <body>
 <header class="app-header">
@@ -120,8 +120,18 @@
     </div>
 
     <div id="overlay-view">
-      <p class="muted" data-i18n="overlayHint">Tap a word on the image to copy it. Amber words are doubtful — check them in the review list below.</p>
+      <p class="muted" data-i18n="overlayHint">Choose Word, Line or Paragraph, then tap the text on the image. Amber words are doubtful — check them in the review list below.</p>
+      <div class="select-toggle" role="group" data-i18n-aria="selModeLabel" aria-label="Select word, line or paragraph">
+        <button class="select-btn active" type="button" data-mode="word" aria-pressed="true" data-i18n="selWord">Word</button>
+        <button class="select-btn" type="button" data-mode="line" aria-pressed="false" data-i18n="selLine">Line</button>
+        <button class="select-btn" type="button" data-mode="paragraph" aria-pressed="false" data-i18n="selPara">Paragraph</button>
+      </div>
       <div id="overlay-list"></div>
+      <div id="selection-bar" class="selection-bar" hidden>
+        <p id="selection-preview" class="selection-preview" dir="auto"></p>
+        <button id="selection-copy" class="btn btn-primary" type="button" data-i18n="selCopy">📋 Copy selection</button>
+        <button id="selection-clear" class="btn" type="button" data-i18n="selClear">Clear</button>
+      </div>
     </div>
 
     <div id="text-view" hidden>
@@ -129,6 +139,9 @@
       <textarea id="result" rows="14" spellcheck="false" dir="auto"
         data-i18n-aria="resultAria"
         aria-label="OCR result, editable here"></textarea>
+      <div class="btn-row">
+        <button id="btn-select-all" class="btn" type="button" data-i18n="btnSelectAll">Select all</button>
+      </div>
     </div>
     <div class="btn-row wrap">
       <button id="btn-copy" class="btn btn-primary" type="button" data-i18n="btnCopy">📋 Copy all</button>
@@ -188,6 +201,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
-<script type="module" src="js/app.js?v=3"></script>
+<script type="module" src="js/app.js?v=4"></script>
 </body>
 </html>
