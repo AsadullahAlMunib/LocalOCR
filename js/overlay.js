@@ -19,8 +19,10 @@
  * geometry: { width, height } = source size AFTER any quarter turn but
  * before the border; `border` = quiet-zone padding preprocessing added
  * on each side (prepared size = width + 2*border, likewise height).
- * Words without a usable bbox are dropped; boxes are clamped inside
- * the image so a slightly-off box can never overflow the stage.
+ * Words without a usable bbox are dropped, as are near-zero-confidence
+ * garbage words (they stay in the text view and review list, but Lens
+ * would not draw them and they only cover real words). Boxes are
+ * clamped inside the image so a slightly-off box can never overflow.
  */
 export function toOverlayBoxes(words, geometry, lowThreshold = 75) {
   const { width, height, border = 0 } = geometry ?? {};
@@ -39,6 +41,7 @@ export function toOverlayBoxes(words, geometry, lowThreshold = 75) {
     const boxHeight = Math.min(100 - top, ((y1 - y0) / height) * 100);
     if (boxWidth <= 0 || boxHeight <= 0) continue;
     const confidence = typeof w.confidence === 'number' ? w.confidence : 100;
+    if (confidence < 25) continue; // garbage word: text/review only, no chip
     boxes.push({
       text,
       confidence: Math.round(confidence),
