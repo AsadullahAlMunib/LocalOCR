@@ -1,0 +1,7 @@
+node_modules/
+.pylibs/
+tests/samples/
+tests/results/
+*.log
+.DS_Store
+tests/tessdata/
