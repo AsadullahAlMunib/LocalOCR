@@ -18,6 +18,9 @@ also works offline (PWA).
   extracted **exactly**; if missing or garbled (legacy Bijoy-font Bangla, Arabic
   presentation forms), the page is rendered and OCR'd. Mixed PDFs are handled
   page by page. Page ranges supported (e.g. `1-5, 8`).
+- 🖥️ Interface language: English (default), Bangla or Arabic, switchable
+  from the dropdown at the top (Arabic interface is right-to-left). This is
+  separate from the OCR text language below; the choice is remembered.
 - 🌐 Languages: Bangla+English (default), Bangla only, English only, Arabic only,
   Arabic+English, Arabic+Bangla, or all three. Fewer languages = faster and more
   accurate.
