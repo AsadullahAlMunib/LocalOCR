@@ -1,17 +1,17 @@
 // Local OCR service worker: cache the app shell, and runtime-cache the CDN
 // libraries + OCR language data so the tool works offline after first use.
-const VERSION = 'local-ocr-v8';
+const VERSION = 'local-ocr-v9';
 const SHELL = [
   '.',
   'index.html',
-  'css/style.css?v=5',
-  'js/app.js?v=5',
-  'js/i18n.js?v=5',
-  'js/text-utils.js?v=5',
-  'js/preprocess.js?v=5',
-  'js/ocr-strategy.js?v=5',
-  'js/overlay.js?v=5',
-  'js/wordlist.js?v=5',
+  'css/style.css?v=6',
+  'js/app.js?v=6',
+  'js/i18n.js?v=6',
+  'js/text-utils.js?v=6',
+  'js/preprocess.js?v=6',
+  'js/ocr-strategy.js?v=6',
+  'js/overlay.js?v=6',
+  'js/wordlist.js?v=6',
   'manifest.webmanifest',
   'icons/icon.svg',
   'icons/icon-192.png',

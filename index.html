@@ -10,7 +10,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="css/style.css?v=5">
+<link rel="stylesheet" href="css/style.css?v=6">
 </head>
 <body>
 <header class="app-header">
@@ -124,8 +124,13 @@
       <div id="overlay-list"></div>
       <div id="selection-bar" class="selection-bar" hidden>
         <p id="selection-preview" class="selection-preview" dir="auto"></p>
-        <button id="selection-copy" class="btn btn-primary" type="button" data-i18n="selCopy">📋 Copy selection</button>
-        <button id="selection-clear" class="btn" type="button" data-i18n="selClear">Clear</button>
+        <div class="selection-actions">
+          <button id="selection-copy" class="btn btn-primary" type="button" data-i18n="selCopy">📋 Copy</button>
+          <button id="selection-all" class="btn" type="button" data-i18n="selSelectAll">Select all</button>
+          <button id="selection-share" class="btn" type="button" data-i18n="selShare">Share</button>
+          <button id="selection-search" class="btn" type="button" data-i18n="selSearch">Search web</button>
+          <button id="selection-clear" class="btn" type="button" data-i18n="selClear">Clear</button>
+        </div>
       </div>
     </div>
 
@@ -196,6 +201,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
-<script type="module" src="js/app.js?v=5"></script>
+<script type="module" src="js/app.js?v=6"></script>
 </body>
 </html>
