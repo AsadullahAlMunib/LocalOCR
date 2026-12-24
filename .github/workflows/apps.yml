@@ -31,7 +31,7 @@ on:
       - 'v*'
 
 permissions:
-  contents: read
+  contents: write # tag builds attach their own installers to the release
 
 concurrency:
   group: build-apps-${{ github.ref }}
@@ -90,6 +90,17 @@ jobs:
             apps/desktop/dist/*.AppImage
             apps/desktop/dist/*.deb
           if-no-files-found: error
+      # Each platform attaches its own installer as soon as it is built,
+      # so one slow runner can never block the other platforms' release.
+      - name: Attach installer to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            apps/desktop/dist/*.exe
+            apps/desktop/dist/*.dmg
+            apps/desktop/dist/*.AppImage
+            apps/desktop/dist/*.deb
 
   android:
     name: Android APKs (32-bit + 64-bit)
@@ -178,24 +189,9 @@ jobs:
           name: LocalOCR-android-apks
           path: dist-apk/*.apk
           if-no-files-found: error
-
-  release:
-    name: Attach installers to release
-    # Attach whatever built: one slow platform runner must not block the rest.
-    if: ${{ always() && startsWith(github.ref, 'refs/tags/v') }}
-    needs: [desktop, android]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    steps:
-      - name: Download all installers
-        uses: actions/download-artifact@v4
-        with:
-          path: installers
-          merge-multiple: true
-      - name: Publish release assets
+      - name: Attach APKs to release
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: installers/*
-          generate_release_notes: true
+          files: dist-apk/*.apk
+
