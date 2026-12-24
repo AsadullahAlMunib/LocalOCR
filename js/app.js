@@ -40,7 +40,7 @@ let fixTarget = null;
 const personalDict = new Set(JSON.parse(localStorage.getItem(PERSONAL_KEY) ?? '[]'));
 const savePersonal = () => localStorage.setItem(PERSONAL_KEY, JSON.stringify([...personalDict]));
 
-/* ---------------- interface language (i18n) ---------------- */
+/* ----------------- interface language (i18n) ----------------- */
 
 // Interface language is separate from the OCR text language (langSelect).
 // Default is English; the choice is remembered on this device.
