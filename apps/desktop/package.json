@@ -1,7 +1,7 @@
 {
   "author": "Md Asadullah Al Munib",
   "build": {
-    "appId": "io.github.asadullahalmunib.localocr",
+    "appId": "com.asadullahalmunib.localocr",
     "directories": {
       "buildResources": "build",
       "output": "dist"
