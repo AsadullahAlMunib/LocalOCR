@@ -369,7 +369,7 @@ test('tidyPunctuation: U+09F7 and standalone pipe become danda in Bangla', () =>
 /* Lens-style overlay box mapping                                      */
 /* ------------------------------------------------------------------ */
 
-import { toOverlayBoxes, overlayFontSize } from '../js/overlay.js';
+import { toOverlayBoxes, overlayFontSize, selectionBoxes, selectionText } from '../js/overlay.js';
 import { wordsFromBlocks } from '../js/text-utils.js';
 
 test('wordsFromBlocks keeps word bounding boxes', () => {
@@ -444,4 +444,94 @@ test('strategy reports overlay geometry for the winning attempt', async () => {
   const boxes = toOverlayBoxes(res.words, res.overlay);
   assert.equal(boxes[0].left, 0);
   assert.equal(boxes[0].top, 0);
+});
+
+/* ------------------------------------------------------------------ */
+/* Selection: word / line / paragraph                                  */
+/* ------------------------------------------------------------------ */
+
+function sampleBlocks() {
+  const w = (text, x) => ({ text, confidence: 95, bbox: { x0: x, y0: 0, x1: x + 50, y1: 30 } });
+  return [{ paragraphs: [
+    { lines: [
+      { words: [w('আমি', 0), w('বই', 60), w('পড়ি', 120)] },
+      { words: [w('প্রতিদিন', 0), w('সকালে।', 90)] },
+    ] },
+    { lines: [
+      { words: [w('নতুন', 0), w('অনুচ্ছেদ।', 70)] },
+    ] },
+  ] }];
+}
+
+test('wordsFromBlocks carries line/paragraph identity and reading order', () => {
+  const words = wordsFromBlocks(sampleBlocks());
+  assert.deepEqual(words.map((x) => x.order), [0, 1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(words.map((x) => x.lineId), [0, 0, 0, 1, 1, 2, 2]);
+  assert.deepEqual(words.map((x) => x.paraId), [0, 0, 0, 0, 0, 1, 1]);
+});
+
+test('selectionBoxes picks the whole line or paragraph, in reading order', () => {
+  const boxes = toOverlayBoxes(wordsFromBlocks(sampleBlocks()),
+    { width: 1000, height: 500, border: 0 });
+  assert.equal(boxes[0].lineId, 0);
+  assert.equal(selectionBoxes(boxes, boxes[1], 'word').length, 1);
+  assert.deepEqual(
+    selectionBoxes(boxes, boxes[1], 'line').map((b) => b.text),
+    ['আমি', 'বই', 'পড়ি']);
+  assert.deepEqual(
+    selectionBoxes(boxes, boxes[3], 'paragraph').map((b) => b.text),
+    ['আমি', 'বই', 'পড়ি', 'প্রতিদিন', 'সকালে।']);
+  // Second paragraph does not leak into the first.
+  assert.deepEqual(
+    selectionBoxes(boxes, boxes[5], 'paragraph').map((b) => b.text),
+    ['নতুন', 'অনুচ্ছেদ।']);
+});
+
+test('selectionText joins a wrapped sentence whole inside a paragraph', () => {
+  const boxes = toOverlayBoxes(wordsFromBlocks(sampleBlocks()),
+    { width: 1000, height: 500, border: 0 });
+  assert.equal(
+    selectionText(selectionBoxes(boxes, boxes[0], 'line'), 'line'),
+    'আমি বই পড়ি');
+  // Line 1 wraps mid-sentence into line 2: one sentence, no line break.
+  assert.equal(
+    selectionText(selectionBoxes(boxes, boxes[0], 'paragraph'), 'paragraph'),
+    'আমি বই পড়ি প্রতিদিন সকালে।');
+});
+
+test('selectionText keeps a line break after a finished sentence', () => {
+  const mk = (text, lineId, order) => ({ text, lineId, paraId: 0, order });
+  const boxes = [
+    mk('First', 0, 0), mk('sentence.', 0, 1),
+    mk('Second', 1, 2), mk('sentence', 1, 3), mk('here', 1, 4),
+    mk('wraps', 2, 5), mk('on.', 2, 6),
+  ];
+  assert.equal(
+    selectionText(boxes, 'paragraph'),
+    'First sentence.\nSecond sentence here wraps on.');
+});
+
+test('selectionText copies Arabic in reading order, not x-position', () => {
+  // Arabic line: first-read word sits at the right (large left %).
+  const boxes = [
+    { text: 'العلم', lineId: 0, paraId: 0, order: 0, left: 70 },
+    { text: 'نور', lineId: 0, paraId: 0, order: 1, left: 45 },
+    { text: 'والجهل', lineId: 0, paraId: 0, order: 2, left: 15 },
+    { text: 'ظلام', lineId: 1, paraId: 0, order: 3, left: 70 },
+  ];
+  const unit = selectionBoxes(boxes, boxes[1], 'line');
+  assert.equal(selectionText(unit, 'line'), 'العلم نور والجهل');
+  // Shuffled input still comes out in reading order.
+  const shuffled = [boxes[2], boxes[0], boxes[1]];
+  assert.equal(selectionText(shuffled, 'line'), 'العلم نور والجهل');
+});
+
+test('selectionText hugs punctuation to its word', () => {
+  const boxes = [
+    { text: 'সে', lineId: 0, paraId: 0, order: 0 },
+    { text: 'গেল', lineId: 0, paraId: 0, order: 1 },
+    { text: '।', lineId: 0, paraId: 0, order: 2 },
+  ];
+  assert.equal(selectionText(boxes, 'line'), 'সে গেল।');
+  assert.equal(selectionText([], 'line'), '');
 });
